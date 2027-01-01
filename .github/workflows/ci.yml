@@ -31,12 +31,16 @@ jobs:
           python -m build --wheel
           python -m venv /tmp/ds-release
           /tmp/ds-release/bin/python -m pip install --no-deps dist/*.whl
+          cp examples/visual-relations.json /tmp/visual-relations.json
           cd /tmp
           /tmp/ds-release/bin/ds --version
           /tmp/ds-release/bin/ds catalog --axis composition > catalog.json
           /tmp/ds-release/bin/ds catalog --templates > templates.json
           printf '%s' '{"available":{"curved_path":true,"multiple_materials":true,"motion":true}}' | /tmp/ds-release/bin/ds design --template arc-shadow - > design.json
           /tmp/ds-release/bin/ds validate design.json > validation.json
+          /tmp/ds-release/bin/ds catalog --relations > relation-catalog.json
+          /tmp/ds-release/bin/ds design visual-relations.json > coordinated.json
+          /tmp/ds-release/bin/ds validate coordinated.json > coordinated-validation.json
           /tmp/ds-release/bin/python - <<'PY'
           import json
           from pathlib import Path
@@ -48,4 +52,9 @@ jobs:
           assert report['status']=='valid' and len(report['options'])==1 and report['template']=='arc-shadow' and 'recommended_option' not in report
           assert json.load(open('validation.json'))['status']=='valid'
           assert report['image_quality']=='not_inspected'
+          assert json.load(open('relation-catalog.json'))['kind']=='visual_relation_catalog'
+          coordinated=json.load(open('coordinated.json'))['options'][0]
+          assert len(coordinated['relations']['lights']) == 4
+          assert coordinated['relations']['illumination']['D'][0]['direct'] is True
+          assert json.load(open('coordinated-validation.json'))['status']=='valid'
           PY

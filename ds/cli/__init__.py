@@ -8,6 +8,7 @@ from pathlib import Path
 from .. import __version__
 from ..decision_catalog import AXES, catalog
 from ..aesthetic_templates import templates
+from ..visual_relations import relation_catalog
 from ..decision_engine import design, validate, issue
 
 
@@ -48,6 +49,7 @@ def main(argv=None):
     c=commands.add_parser('catalog',help='检索统一审美技法目录。')
     c.add_argument('--axis',choices=AXES);c.add_argument('--id',dest='identity')
     c.add_argument('--templates',action='store_true',help='查看按实图人工评估排序的模板。');c.add_argument('--template',help='查看具体模板。')
+    c.add_argument('--relations',action='store_true',help='查看统一视觉关系字段及角色。')
     v=commands.add_parser('validate',help='复验一份已输出的审美决策，不相信已有验收标记。')
     v.add_argument('decision',help='设计方案或包含 options 的设计报告 JSON；- 为 stdin。')
     args=p.parse_args(argv)
@@ -59,6 +61,10 @@ def main(argv=None):
                 if 'template' in brief and brief['template']!=args.template:raise ValueError('模板选择冲突。')
                 brief={**brief,'template':args.template}
             out=design(brief);code=2 if out['status']=='invalid' else 0
+        elif args.command=='catalog' and args.relations:
+            if args.templates or args.template is not None or args.axis or args.identity:
+                raise ValueError('视觉关系、技法和模板目录分别查看。')
+            out=relation_catalog();code=0
         elif args.command=='catalog' and (args.templates or args.template is not None):
             if args.axis or args.identity:raise ValueError('技法目录和模板目录须分别查看。')
             rows=templates(args.template)

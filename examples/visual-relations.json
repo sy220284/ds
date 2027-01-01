@@ -1,0 +1,233 @@
+{
+  "aspect_ratio": "9:16",
+  "framing": "full",
+  "techniques": [
+    "contrast-focus",
+    "leading-lines",
+    "figure-ground",
+    "layered",
+    "high-angle",
+    "layered-focus",
+    "rim-light",
+    "warm-cool",
+    "material-contrast",
+    "cinematic",
+    "static"
+  ],
+  "relations": {
+    "regions": [
+      {
+        "id": "P",
+        "role": "primary",
+        "layer": "mid",
+        "box": [
+          0.39,
+          0.19,
+          0.42,
+          0.74
+        ],
+        "weight": 6,
+        "focus": "sharp",
+        "color": {
+          "hex": "#e4b596",
+          "role": "accent",
+          "area": 0.26
+        },
+        "surface": {
+          "reflectance": "matte",
+          "transmission": "opaque",
+          "texture": true
+        }
+      },
+      {
+        "id": "F",
+        "role": "support",
+        "layer": "near",
+        "box": [
+          0,
+          0.61,
+          0.25,
+          0.37
+        ],
+        "weight": 2,
+        "focus": "soft",
+        "color": {
+          "hex": "#304c65",
+          "role": "support",
+          "area": 0.09
+        },
+        "surface": {
+          "reflectance": "glossy",
+          "transmission": "transparent"
+        }
+      },
+      {
+        "id": "B",
+        "role": "quiet",
+        "layer": "far",
+        "box": [
+          0,
+          0,
+          1,
+          0.65
+        ],
+        "weight": 2,
+        "focus": "soft",
+        "color": {
+          "hex": "#233d57",
+          "role": "dominant",
+          "area": 0.65
+        },
+        "surface": {
+          "reflectance": "matte",
+          "transmission": "opaque",
+          "normal": [
+            0,
+            1,
+            0
+          ]
+        }
+      },
+      {
+        "id": "D",
+        "parent": "P",
+        "role": "support",
+        "layer": "mid",
+        "box": [
+          0.48,
+          0.2,
+          0.15,
+          0.17
+        ],
+        "protected": true,
+        "focus": "sharp",
+        "surface": {
+          "reflectance": "matte",
+          "transmission": "opaque",
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "roughness": 0.6
+        }
+      }
+    ],
+    "read_order": [
+      "P",
+      "F",
+      "B"
+    ],
+    "links": [
+      {
+        "from": "F",
+        "to": "P",
+        "kind": "leads-to",
+        "shape": "curve",
+        "points": [
+          [
+            0.12,
+            0.8
+          ],
+          [
+            0.36,
+            0.7
+          ],
+          [
+            0.6,
+            0.56
+          ]
+        ]
+      },
+      {
+        "from": "P",
+        "to": "B",
+        "kind": "separates"
+      },
+      {
+        "from": "F",
+        "to": "B",
+        "kind": "mirror"
+      }
+    ],
+    "lights": [
+      {
+        "id": "K",
+        "role": "key",
+        "azimuth_deg": 145,
+        "elevation_deg": 20,
+        "quality": "medium",
+        "temperature": "warm",
+        "strength": 1,
+        "effects": [
+          {
+            "region": "P",
+            "kind": "rim"
+          },
+          {
+            "region": "F",
+            "kind": "specular"
+          }
+        ],
+        "color_hex": "#efbc7a"
+      },
+      {
+        "id": "A",
+        "role": "ambient",
+        "temperature": "cool",
+        "strength": 0.35,
+        "effects": [
+          {
+            "region": "P",
+            "kind": "diffuse"
+          },
+          {
+            "region": "B",
+            "kind": "diffuse"
+          }
+        ],
+        "color_hex": "#729cc8"
+      },
+      {
+        "id": "L",
+        "role": "practical",
+        "azimuth_deg": -50,
+        "elevation_deg": 18,
+        "temperature": "warm",
+        "strength": 0.25,
+        "effects": [
+          {
+            "region": "F",
+            "kind": "transmission"
+          }
+        ]
+      },
+      {
+        "id": "U",
+        "role": "fill",
+        "temperature": "neutral",
+        "color_hex": "#ead6c2",
+        "strength": 0.35,
+        "azimuth_deg": -20,
+        "elevation_deg": 25,
+        "quality": "soft",
+        "effects": [
+          {
+            "region": "D",
+            "kind": "diffuse",
+            "direct": true,
+            "coverage": 0.7,
+            "strength": 0.3
+          }
+        ]
+      }
+    ],
+    "shadows": [
+      {
+        "light": "K",
+        "blocker": "P",
+        "receiver": "B"
+      }
+    ]
+  }
+}
