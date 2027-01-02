@@ -6,14 +6,17 @@ identity inference. Author/agent supplies visual intent and geometry expressly.
 from __future__ import annotations
 
 from copy import deepcopy
+import math
 from typing import Any
 from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP
 from .aesthetic_templates import templates
 from .design_geometry import (guides, light_vector,
-                              issue, number, vector, ratio, light_bearing, equal, box_violation)
+                              issue, number, vector, ratio, horizontal_bearing, equal, box_violation)
 from .visual_relations import inspect, fit_primary, resolve, role_distributions
 from .visual_precision import equivalent_focal
+from .composition_evidence import evidence_issues
 
+SCHEMA_VERSION = 2
 OBJECTIVES = ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental')
 FRAMINGS = ('close','medium','full','environment','wide')
 BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','template','relations'}
@@ -43,16 +46,40 @@ MANUAL_BASE = ('ranked-focus','thirds','layered','normal-perspective','layered-f
 HEIGHTS = {'close':.86,'medium':.84,'full':.84,'environment':.69,'wide':.52}
 
 
+def input_contract():
+    constraints={k:sorted(v) for k,v in CHOICES.items()}
+    constraints['camera_height']={'one_of':constraints['camera_height']+['finite number']}
+    constraints.update({k:'finite number' for k in NUMERIC})
+    constraints.update(visible_height='0 < number <= 1',saturation='0 <= number <= 1',
+                       focal_mm='positive equivalent focal length',contrast_ev='nonnegative number',
+                       anchor='normalized [x,y]',primary_box='normalized [left,top,width,height], positive extent',
+                       front_detail_required='boolean')
+    return {'schema_version':SCHEMA_VERSION,'root_fields':sorted(BRIEF_KEYS),
+            'selection':'template or explicit techniques/constraints/frame/relations; objective alone is metadata',
+            'objectives':list(OBJECTIVES),'framing':list(FRAMINGS),'aspect_ratio':'positive number ratio',
+            'available':sorted(FEATURES),'constraints':constraints}
+
+
 def technique_selection(values):
     result={}
     for i in values:
-        if i in BY_ID and i not in result.setdefault(BY_ID[i].axis,[]):result[BY_ID[i].axis].append(i)
+        axis=BY_ID[i].axis
+        if i not in result.setdefault(axis,[]):result[axis].append(i)
     return result
 
 
 LABELS = {'dominant':'主视觉锚点优先，辅助区域降低竞争。','balanced':'主锚点与辅助空间形成有方向的主次。','environment':'空间总体关系优先，局部锚点保持可辨。'}
 FOCUS = {'selective':'主焦域清楚，其余层适度退虚。','deep':'既有近中远关系同时可辨。','layered':'主层最清楚，辅助层适度退虚。','edge':'保留主轮廓的边缘清晰度。','macro':'已有微观细节优先。','near':'已声明近层清楚。','tilted-plane':'清晰带跟随已声明平面。','split':'两个已确认层保持清楚，中段过渡自然。'}
 COLOR = {'achromatic':'亮暗层级承担全部色彩关系。','analogous':'相邻色相统一主次。','complementary':'互补区域按视觉权重分配。','split-complement':'分裂互补作为辅助对照。','triadic':'三色有明确主辅顺序。','tone-on-tone':'同色系由明度和彩度区分。','accent':'已有强调色承担阅读焦点。','warm-cool':'冷暖对照服从主次关系。','neutral':'近中性区域降低色相竞争。','simultaneous':'相邻区域反差承担辨识。','value-bands':'明中暗大区决定彩色视觉层次。'}
+
+
+def _geometry_constraint_errors(c):
+    issues=[]
+    if vector(c.get('primary_box'),4) and not box_violation(c['primary_box']):
+        x,y,w,h=c['primary_box']
+        if number(c.get('visible_height')) and not equal(c['visible_height'],h):issues.append(issue('GEOMETRY_CONFLICT','constraints.visible_height','指定可见高度与已有主体框不一致。'))
+        if vector(c.get('anchor'),2) and not all(equal(a,b) for a,b in zip(c['anchor'],[x+w/2,y+h/2])):issues.append(issue('GEOMETRY_CONFLICT','constraints.anchor','指定锚点与已有主体框不一致。'))
+    return issues
 
 
 def brief_errors(brief: Any) -> list[dict]:
@@ -75,10 +102,7 @@ def brief_errors(brief: Any) -> list[dict]:
         elif k=='front_detail_required' and type(v) is not bool:issues.append(issue('INVALID_CONSTRAINT',p,'是否要求主体正面表层细节须明确为布尔值。'))
         elif k=='anchor' and (not vector(v,2) or not all(0<=x<=1 for x in v)):issues.append(issue('INVALID_ANCHOR',p,'画内锚点须为归一化坐标。'))
         elif k=='primary_box' and box_violation(v):issues.append(issue('FRAME_OUT_OF_BOUNDS',p,'已有可见框超出画幅；不裁切或拉伸。'))
-    if vector(c.get('primary_box'),4) and not box_violation(c['primary_box']):
-        x,y,w,h=c['primary_box']
-        if number(c.get('visible_height')) and not equal(c['visible_height'],h):issues.append(issue('GEOMETRY_CONFLICT','constraints.visible_height','指定可见高度与已有主体框不一致。'))
-        if vector(c.get('anchor'),2) and not all(equal(a,b) for a,b in zip(c['anchor'],[x+w/2,y+h/2])):issues.append(issue('GEOMETRY_CONFLICT','constraints.anchor','指定锚点与已有主体框不一致。'))
+    issues.extend(_geometry_constraint_errors(c))
     a=brief.get('available',{})
     if not isinstance(a,dict):issues.append(issue('INVALID_EVIDENCE','available','视觉载体证据须为对象。'))
     else:
@@ -89,7 +113,7 @@ def brief_errors(brief: Any) -> list[dict]:
     else:
         for i in techniques:
             if i not in BY_ID:issues.append(issue('UNKNOWN_TECHNIQUE','techniques',f'未知审美技法：{i}。'))
-        for axis,ids in technique_selection(techniques).items():
+        for axis,ids in technique_selection([i for i in techniques if i in BY_ID]).items():
             if axis!='composition' and len(ids)>1:
                 issues.append(issue('COMPETING_DECISIONS','techniques',f'同一维度存在竞争主决策：{"、".join(ids)}。'))
             if axis=='composition':
@@ -110,27 +134,22 @@ def _automatic(axis, identity, constraints, available):
     """Respect structured author choices, never derive content from words."""
     c=constraints
     if axis=='hierarchy' and 'priority' in c:return {'dominant':'single-focus','balanced':'ranked-focus','environment':'environment-focus'}[c['priority']]
-    if axis=='composition' and identity=='centered':
-        loc=c.get('anchor')
-        if c.get('primary_box'):
-            x,y,w,h=c['primary_box'];loc=[x+w/2,y+h/2]
-        if (loc and not equal(loc[0],.5)) or c.get('negative_space') in ('left','right'):return 'thirds'
-    if axis=='space' and 'depth' in c:return {'layered':'layered','deep':'scale-depth' if available.get('multiple_anchors') else 'layered','flat':'flat-space'}[c['depth']]
+    if axis=='space' and 'depth' in c:return {'layered':'layered','deep':'scale-depth','flat':'flat-space'}[c['depth']]
     if axis=='camera':
         if 'projection' in c:
             by={'orthographic':'orthographic','isometric':'isometric','perspective':'normal-perspective','oblique':'oblique-projection','fisheye':'fisheye'}
-            identity=by.get(c['projection'],'normal-perspective')
+            identity=by[c['projection']]
         if any(k in c for k in ('pitch_deg','yaw_deg','roll_deg','camera_height','focal_mm')) and c.get('projection','perspective')=='perspective':
             return 'normal-perspective'
     if axis=='focus' and 'focus' in c:return {x.defaults.get('focus'):x.id for x in BY_ID.values() if x.axis=='focus'}[c['focus']]
     if axis=='lighting' and 'key_azimuth_deg' in c:
-        a=light_bearing(c['key_azimuth_deg'],c.get('key_elevation_deg',0))
-        if a is not None:return 'soft-frontal' if a<25 else 'side-light' if a<=110 else 'rim-light'
+        a=horizontal_bearing(light_vector(c['key_azimuth_deg'],c.get('key_elevation_deg',0)))
+        if a is None:return identity
+        return 'soft-frontal' if a<25 else 'side-light' if a<=110 else 'rim-light'
     if axis=='color':
         if c.get('color_mode')=='achromatic' or c.get('color_relationship')=='achromatic':return 'achromatic'
         if 'color_relationship' in c:
-            for x in BY_ID.values():
-                if x.axis=='color' and x.defaults.get('relationship')==c['color_relationship']:return x.id
+            return next(x.id for x in BY_ID.values() if x.axis=='color' and x.defaults['relationship']==c['color_relationship'])
         if c.get('color_mode')=='color' and identity=='achromatic':return 'analogous'
     if axis=='texture' and 'detail' in c:
         return {'selective':'selective-detail','fine':'micro-relief' if available.get('texture_surface') else 'selective-detail','soft':'selective-detail','clean':'clean-edges'}[c['detail']]
@@ -208,183 +227,170 @@ def _option(brief:dict, author:dict) -> dict:
     finish=_with_effect(ids['finish'])
     for k in ('medium','tonal_curve','grain','halation'):
         if k in c:finish[k]=c[k]
-    if finish['medium'] in {'graphic','illustration','painting'} and 'grain' not in c and 'halation' not in c and ids['finish']=='restrained':finish.update(grain='none',halation='none')
     motion=_with_effect(ids['motion']);motion['capture']=c.get('capture',motion['capture'])
-    result={'kind':'aesthetic_decision','schema_version':1,'id':'decision-1','objective':obj,
+    result={'kind':'aesthetic_decision','schema_version':SCHEMA_VERSION,'id':'decision-1','objective':obj,
             'available':deepcopy(a),'decisions':{'hierarchy':hierarchy,'composition':composition,'space':space,'camera':camera,'focus':focus,'lighting':light,'color':color,'texture':texture,'finish':finish,'motion':motion},
             'author_constraints':deepcopy(author.get('constraints',{})),'author_techniques':deepcopy(selected),
-            'author_frame':{k:author[k] for k in ('aspect_ratio','framing','objective') if k in author}}
+            'author_frame':{k:author[k] for k in ('aspect_ratio','framing','objective','template') if k in author}}
     if 'relations' in author:
         result['author_relations']=deepcopy(author['relations'])
-        result['relations']=resolve(author['relations'],result['decisions'],author.get('constraints',{}),checked=True)[0]
-    result['validation']=validate(result);return result
+    return result
 
 
-FIELDS = {
- 'hierarchy': {'priority','relation','weight_targets','weight_scope'}, 'composition':{'aspect_ratio','framing','anchor','anchor_x','visible_height','primary_box','negative_space','no_crop','supports','geometry'},
- 'space':{'depth','separation'}, 'camera':{'height','pitch_deg','yaw_deg','roll_deg','projection','focal_mm','focal_scope','perspective_note'},
- 'focus':{'focus','relation'},'lighting':{'key_azimuth_deg','key_elevation_deg','quality','fill','contrast_ev','receiver','shadow_relation','front_detail_required','key_vector'},
- 'color':{'mode','relationship','saturation','temperature','relation','accent_scope','weight_targets','weight_scope'},'texture':{'detail','relation'},
- 'finish':{'medium','tonal_curve','grain','halation'},'motion':{'capture'},
-}
-META={'technique','label','effect'}
-REQUIRED={k: v-({'focal_mm','focal_scope'} if k=='camera' else {'anchor_x'} if k=='composition' else set()) for k,v in FIELDS.items()}
+def _status(issues):
+    return 'invalid' if any(x['severity']=='error' for x in issues) else 'conditional' if any(x['severity']=='conditional' for x in issues) else 'valid'
 
 
-def validate(plan: Any) -> dict:
-    """Recompute from decisions and available evidence, never trust a receipt."""
+def _receipt(issues):
+    return {'status':_status(issues),'issues':issues,'image_quality':'not_inspected'}
+
+
+def _semantic_issues(plan):
+    """One semantic gate for a compiled plan. Input types have been checked."""
     issues=[]
     def add(code,path,msg,severity='error'):issues.append(issue(code,path,msg,severity))
-    if not isinstance(plan,dict) or not isinstance(plan.get('decisions'),dict):
-        return {'status':'invalid','issues':[issue('INVALID_DECISION','decisions','需要完整的审美决策对象。')], 'image_quality':'not_inspected'}
-    for k in plan.keys()-{'kind','schema_version','id','objective','available','decisions','author_constraints','author_techniques','author_frame','validation','author_relations','relations'}:
-        add('UNKNOWN_DECISION_FIELD',k,'不属于审美决策。')
-    d=plan['decisions'];avail=plan.get('available',{});c=plan.get('author_constraints',{});selected=plan.get('author_techniques',{});author_frame=plan.get('author_frame',{})
-    if not isinstance(avail,dict) or any(k not in FEATURES or type(v) is not bool for k,v in avail.items()):
-        add('INVALID_EVIDENCE','available','载体证据须为已声明的布尔值。');avail={}
-    if not isinstance(c,dict):add('INVALID_CONSTRAINTS','author_constraints','作者约束格式不符。');c={}
-    if not isinstance(selected,dict) or any(k not in AXES or not isinstance(v,list) or not v or any(not isinstance(i,str) or i not in BY_ID or BY_ID[i].axis!=k for i in v) for k,v in selected.items()):
-        add('INVALID_TECHNIQUES','author_techniques','作者技法选择格式不符。');selected={}
-    if not isinstance(author_frame,dict) or any(k not in {'aspect_ratio','framing','objective'} for k in author_frame):
-        add('INVALID_CONSTRAINTS','author_frame','作者画幅、景别与视觉目标格式不符。');author_frame={}
-    for k in d.keys()-set(AXES):add('UNKNOWN_DECISION_AXIS',k,'不属于审美决策。')
-    for k in AXES:
-        row=d.get(k)
-        if not isinstance(row,dict):add('MISSING_DECISION',k,'缺少审美决策维度。');continue
-        for field in row.keys()-(META|FIELDS[k]):add('UNKNOWN_DECISION_FIELD',k+'.'+field,'不属于此审美维度。')
-        for field in (META|REQUIRED[k])-row.keys():add('MISSING_DECISION_FIELD',k+'.'+field,'缺少必要设计字段。')
-        tid=row.get('technique');t=BY_ID.get(tid) if isinstance(tid,str) else None
-        if t is None or t.axis!=k:add('UNKNOWN_TECHNIQUE',k+'.technique','技法与审美维度不相容。');continue
-        if row.get('label')!=t.label or row.get('effect')!=t.effect:add('TECHNIQUE_METADATA_DRIFT',k,'视觉机制描述与目录不一致。')
-        if k in selected and tid!=selected[k][0]:add('AUTHOR_TECHNIQUE_CHANGED',k+'.technique','不得覆盖明确选择的主技法。')
-        for f in t.requires:
-            if avail.get(f) is False:add('MISSING_VISUAL_CARRIER',k,f'作者明确无此视觉载体：{f}。')
-            elif f not in avail:add('VISUAL_CARRIER_UNCONFIRMED',k,f'需确认原场景已有视觉载体：{f}；不新增内容。','conditional')
-        # Fixed aesthetic mechanism semantics cannot be relabelled by an
-        # incompatible explicit value. Camera pitch is deliberately independent.
+    d=plan['decisions'];avail=plan['available'];c=plan['author_constraints'];selected=plan['author_techniques']
+    comp=d['composition'];camera=d['camera'];light=d['lighting'];color=d['color'];h=comp['visible_height'];anchor=comp['anchor'];b=comp['primary_box']
+    for axis,row in d.items():
+        technique=BY_ID[row['technique']]
+        for f in technique.requires:
+            if avail.get(f) is False:add('MISSING_VISUAL_CARRIER',axis,f'作者明确无此视觉载体：{f}。')
+            elif f not in avail:add('VISUAL_CARRIER_UNCONFIRMED',axis,f'需确认原场景已有视觉载体：{f}；不新增内容。','conditional')
         concept_keys={'hierarchy':('priority',),'space':('depth',),'camera':('projection',),
-                      'focus':('focus',),'color':('mode','relationship'),'motion':('capture',)}.get(k,())
+                      'focus':('focus',),'color':('mode','relationship'),'motion':('capture',)}.get(axis,())
         for prop in concept_keys:
-            if prop in t.defaults and row.get(prop)!=t.defaults[prop] and k in selected:
-                add('TECHNIQUE_CONFLICT',k+'.'+prop,'明确技法的视觉机制与明确参数互斥。')
-    comp_row=d.get('composition',{})
-    support_list=comp_row.get('supports',[]) if isinstance(comp_row,dict) else []
-    composition_ids=[comp_row.get('technique')] if isinstance(comp_row,dict) else []
-    if not isinstance(support_list,list):add('INVALID_SUPPORTS','composition.supports','辅助构图技法须为列表。')
-    else:
-        for support in support_list:
-            identity=support.get('technique') if isinstance(support,dict) else None
-            t=BY_ID.get(identity) if isinstance(identity,str) else None
-            if not t or t.axis!='composition' or support!=_with_effect(identity):
-                add('INVALID_SUPPORTS','composition.supports','辅助构图技法必须与目录中的审美机制一致。');continue
-            composition_ids.append(identity)
-            for f in t.requires:
+            if prop in technique.defaults and row[prop]!=technique.defaults[prop] and axis in selected:
+                add('TECHNIQUE_CONFLICT',axis+'.'+prop,'明确技法的视觉机制与明确参数互斥。')
+    composition_ids=[comp['technique'],*[r['technique'] for r in comp['supports']]]
+    groups={};bound={l['technique'] for l in plan.get('author_relations',{}).get('links',[]) if 'technique' in l}
+    for i,identity in enumerate(composition_ids):
+        if i:
+            for f in BY_ID[identity].requires:
                 if avail.get(f) is False:add('MISSING_VISUAL_CARRIER','composition.supports',f'作者明确无此视觉载体：{f}。')
                 elif f not in avail:add('VISUAL_CARRIER_UNCONFIRMED','composition.supports',f'需确认既有视觉载体：{f}。','conditional')
-    groups={}
-    raw_rel=plan.get('author_relations')
-    rel_links=raw_rel.get('links',[]) if isinstance(raw_rel,dict) else []
-    bound={l.get('technique') for l in rel_links if isinstance(l,dict) and isinstance(l.get('technique'),str)} if isinstance(rel_links,list) else set()
-    for identity in composition_ids:
-        if not isinstance(identity,str):continue
-        group=COMPOSITION_GROUP.get(identity,identity)
-        if group in groups:
-            if group=='anchor':add('COMPETING_DECISIONS','composition','两个主锚点定位机制竞争。')
-            elif not {groups[group],identity}<=bound:
-                add('COMPOSITION_ROLE_NOTE','composition','同一构图职责可共同作用；明确各自视觉载体以减少重复。','warning')
+        group=COMPOSITION_GROUP[identity]
+        if group in groups and not {groups[group],identity}<=bound:
+            add('COMPOSITION_ROLE_NOTE','composition','同一构图职责可共同作用；明确各自视觉载体以减少重复。','warning')
         groups[group]=identity
-    if 'composition' in selected and composition_ids!=selected['composition']:
-        add('AUTHOR_TECHNIQUE_CHANGED','composition.supports','不得遗漏或覆盖作者指定的辅助构图技法。')
-    if any(x['severity']=='error' for x in issues):return {'status':'invalid','issues':issues,'image_quality':'not_inspected'}
-    comp=d['composition'];camera=d['camera'];light=d['lighting'];color=d['color'];h=comp['visible_height'];anchor=comp['anchor'];b=comp['primary_box']
-    if not ratio(comp['aspect_ratio']) or comp['framing'] not in FRAMINGS: add('INVALID_FRAME','composition','画幅或景别不合法。')
-    if not number(h) or not 0<h<=1 or not vector(anchor,2) or not all(0<=v<=1 for v in anchor):add('INVALID_GEOMETRY','composition','可见高度或归一化锚点无效。')
-    elif anchor[1]-h/2 < -1e-9 or anchor[1]+h/2 >1+1e-9:add('FRAME_OUT_OF_BOUNDS','composition','拟定可见范围超出画幅；不裁切或拉伸。')
-    if b is not None:
-        if box_violation(b):add('FRAME_OUT_OF_BOUNDS','composition.primary_box','已有可见框超出画幅。')
-        elif not number(h) or not vector(anchor,2) or not equal(b[3],h) or not all(equal(v,w) for v,w in zip(anchor,[b[0]+b[2]/2,b[1]+b[3]/2])):add('GEOMETRY_CONFLICT','composition.primary_box','可见高度、锚点与已有框不一致。')
-    if vector(anchor,2) and comp['geometry']!=guides(composition_ids,anchor):add('GEOMETRY_GUIDE_DRIFT','composition.geometry','归一化设计引导与实际选择或锚点不一致。')
-    if b is not None and vector(b,4) and b[2]*b[3]>=1-1e-9 and any(i in composition_ids for i in ('negative-space','count-white')):add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确主区矩形框填满画面；外部留白空间不足，内部负形仍可能存在。','warning')
-    if comp['no_crop'] is not True:add('CROP_NOT_ALLOWED','composition.no_crop','设计规划不得裁切或拉伸已提供的画面。')
-    if 'centered' in composition_ids and vector(anchor,2) and not equal(anchor[0],.5):add('COMPOSITION_ANCHOR_CONFLICT','composition.anchor','中心构图需要主锚点居中；保留作者锚点须改选相容构图。')
-    if 'thirds' in composition_ids and vector(anchor,2) and min(abs(anchor[0]-1/3),abs(anchor[0]-2/3))>.07:add('THIRDS_ALIGNMENT_NOTE','composition.anchor','主锚点未接近理论三分线；可保留明确自由偏位。','warning')
-    # All numeric camera axes independent; no arbitrary angle caps.
-    for k in ('pitch_deg','yaw_deg','roll_deg'):
-        if not number(camera[k]):add('INVALID_CAMERA_AXIS','camera.'+k,'相机轴须为有限角度。')
-    if camera['projection'] in ('perspective','fisheye'):
-        if not number(camera.get('focal_mm')) or camera['focal_mm']<=0:add('INVALID_FOCAL_LENGTH','camera.focal_mm','等效光学焦距须为正数。')
-    elif 'focal_mm' in camera or 'focal_scope' in camera:add('PROJECTION_FOCAL_CONFLICT','camera','非透视投影不输出虚构光学焦距。')
-    for k in ('key_azimuth_deg','key_elevation_deg','contrast_ev'):
-        if not number(light[k]):add('INVALID_LIGHT_PARAMETER','lighting.'+k,'光照参数须为有限数值。')
-    if number(light['contrast_ev']) and light['contrast_ev']<0:add('INVALID_LIGHT_CONTRAST','lighting.contrast_ev','主暗部差值必须非负。')
-    if number(light['key_azimuth_deg']) and number(light['key_elevation_deg']) and light['key_vector']!=light_vector(light['key_azimuth_deg'],light['key_elevation_deg']):add('LIGHT_VECTOR_DRIFT','lighting.key_vector','主光方向向量与角度不一致。')
-    if type(light['front_detail_required']) is not bool:add('INVALID_CONSTRAINT','lighting.front_detail_required','正面细节要求须为布尔值。')
-    elif light['technique']=='silhouette' and light['front_detail_required']:add('SILHOUETTE_DETAIL_CONFLICT','lighting','明确要求正面表层细节与压暗正面的剪影互斥。')
-    if number(light['key_azimuth_deg']) and number(light['key_elevation_deg']):
-        ab=light_bearing(light['key_azimuth_deg'],light['key_elevation_deg'])
-        if light['technique']=='silhouette' and ((ab is not None and ab<=90) or light['fill'] in ('moderate','high')):add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
-        if ab is not None:
-            if light['technique']=='rim-light' and ab<45:add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
-            if light['technique'] in ('side-light','split-light') and ab<15:add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
-            if light['technique']=='rembrandt' and ab<15 and abs(light_vector(light['key_azimuth_deg'],light['key_elevation_deg'])[1])<.259:
-                add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
-            if light['technique'] in ('soft-frontal','butterfly') and ab>90:add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
-        elif light['technique'] in ('rim-light','side-light','split-light','rembrandt','butterfly'):
-            add('LIGHT_PATTERN_UNRESOLVED','lighting','垂直光位没有可用水平朝向；结合局部受光面确认技法效果。','warning')
+    if not 0<h<=1 or not all(0<=v<=1 for v in anchor) or anchor[1]-h/2 < -1e-9 or anchor[1]+h/2 >1+1e-9:
+        add('FRAME_OUT_OF_BOUNDS','composition','拟定可见范围超出画幅；不裁切或拉伸。')
+    if b is not None and b[2]*b[3]>=1-1e-9 and any(i in composition_ids for i in ('negative-space','count-white')):
+        add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确主区矩形框填满画面；外部留白空间不足，内部负形仍可能存在。','warning')
+    if 'centered' in composition_ids and not equal(anchor[0],.5):
+        add('COMPOSITION_ANCHOR_CONFLICT','composition.anchor','中心构图需要主锚点居中；保留作者锚点须改选相容构图。')
+    if 'thirds' in composition_ids and min(abs(anchor[0]-1/3),abs(anchor[0]-2/3))>.07:
+        add('THIRDS_ALIGNMENT_NOTE','composition.anchor','主锚点未接近理论三分线；可保留明确自由偏位。','warning')
+    if camera['projection'] not in ('perspective','fisheye') and 'focal_mm' in camera:
+        add('PROJECTION_FOCAL_CONFLICT','camera','非透视投影不输出虚构光学焦距。')
+    if light['technique']=='silhouette' and light['front_detail_required']:
+        add('SILHOUETTE_DETAIL_CONFLICT','lighting','明确要求正面表层细节与压暗正面的剪影互斥。')
+    ab=horizontal_bearing(light['key_vector'])
+    if light['technique']=='silhouette' and (light['key_vector'][2]>=-1e-8 or light['fill'] in ('moderate','high')):
+        add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
+    if ab is not None:
+        if light['technique']=='rim-light' and ab<45:
+            add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
+        if light['technique'] in ('side-light','split-light') and ab<15:
+            add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
+        if light['technique']=='rembrandt' and ab<15 and abs(light['key_vector'][1])<math.sin(math.radians(15)):
+            add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
+        if light['technique'] in ('soft-frontal','butterfly') and ab>90:
+            add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
+    elif light['technique'] in ('rim-light','side-light','split-light','rembrandt','butterfly'):
+        add('LIGHT_DIRECTION_UNRESOLVED','lighting','主光近乎垂直，无法据方位确认所选侧向或后向光型。','warning')
     if light['technique']=='hard-shadow' and light['quality'] in ('soft','diffuse'):
         add('LIGHT_QUALITY_NOTE','lighting','硬光几何与明确柔和光质未必产生清楚影缘；保留作者选择并复核受光效果。','warning')
-    if not number(color['saturation']) or not 0<=color['saturation']<=1:add('INVALID_SATURATION','color.saturation','彩度须在0至1之间。')
-    elif (color['mode']=='achromatic' or color['relationship']=='achromatic' or color['technique']=='achromatic') and color['saturation']>0:add('ACHROMATIC_COLOR_CONFLICT','color','无色相灰阶和非零彩度互斥。')
+    if (color['mode']=='achromatic')!=(color['relationship']=='achromatic') or ((color['mode']=='achromatic' or color['technique']=='achromatic') and color['saturation']>0):
+        add('ACHROMATIC_COLOR_CONFLICT','color','无色相灰阶与彩色关系或非零彩度互斥。')
+    if camera['technique']=='overhead' and not math.isclose(math.remainder(camera['pitch_deg']+90,360),0,abs_tol=1e-8):
+        add('TECHNIQUE_EXPRESSION_NOTE','camera.pitch_deg','垂直俯视技法与作者独立俯仰角不同；保留明确角度，核对有意混合。','warning')
+    finish=d['finish']
+    if finish['medium']!=BY_ID[finish['technique']].defaults['medium']:
+        add('TECHNIQUE_EXPRESSION_NOTE','finish.medium','选定成像技法与作者媒介不同；保留明确媒介，核对有意混合。','warning')
     actual={'priority':d['hierarchy']['priority'],'negative_space':comp['negative_space'],'anchor':anchor,'visible_height':h,'primary_box':b,
             'camera_height':camera['height'],'pitch_deg':camera['pitch_deg'],'yaw_deg':camera['yaw_deg'],'roll_deg':camera['roll_deg'],'projection':camera['projection'],'focal_mm':camera.get('focal_mm'),
             'focus':d['focus']['focus'],'key_azimuth_deg':light['key_azimuth_deg'],'key_elevation_deg':light['key_elevation_deg'],'quality':light['quality'],'fill':light['fill'],'contrast_ev':light['contrast_ev'],'front_detail_required':light['front_detail_required'],
-            'color_mode':color['mode'],'color_relationship':color['relationship'],'saturation':color['saturation'],'temperature':color['temperature'],'medium':d['finish']['medium'],'tonal_curve':d['finish']['tonal_curve'],'grain':d['finish']['grain'],'halation':d['finish']['halation'],'detail':d['texture']['detail'],'depth':d['space']['depth'],'capture':d['motion']['capture']}
-    for k,allowed in CHOICES.items():
-        v=actual[k]
-        if k=='camera_height' and number(v):continue
-        if not isinstance(v,str) or v not in allowed:add('INVALID_CHOICE',k,'实际决策超出合法取值。')
-    frame_actual={'aspect_ratio':comp['aspect_ratio'],'framing':comp['framing'],'objective':plan.get('objective')}
-    for k,v in author_frame.items():
-        if not equal(v,frame_actual.get(k)):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者画幅、景别或视觉目标不可被替换。')
+            'color_mode':color['mode'],'color_relationship':color['relationship'],'saturation':color['saturation'],'temperature':color['temperature'],'medium':finish['medium'],'tonal_curve':finish['tonal_curve'],'grain':finish['grain'],'halation':finish['halation'],'detail':d['texture']['detail'],'depth':d['space']['depth'],'capture':d['motion']['capture']}
     for k,v in c.items():
-        if k not in actual or not equal(v,actual[k]):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者视觉约束不得被默认或替代方案覆盖。')
-    role_context={}
-    if 'author_relations' in plan or 'relations' in plan:
-        if 'author_relations' not in plan or 'relations' not in plan:
-            add('RELATION_PROVENANCE_MISSING','relations','必须保留作者关系与实际协调结果。')
-        else:
-            ev,values,rel_issues=inspect(plan['author_relations'])
-            issues.extend(rel_issues)
-            if not any(x['severity']=='error' for x in rel_issues):
-                role_context=plan['author_relations']
-                for k in ev:
-                    if avail.get(k) is not True:add('RELATION_EVIDENCE_CONFLICT','available.'+k,'已声明视觉关系与载体状态不一致。')
-                for k,v in values.items():
-                    if not equal(v,actual.get(k)):add('RELATION_CONSTRAINT_CONFLICT',k,'实际视觉决定与作者关系不一致。')
-                if not any(x['severity']=='error' for x in issues):
-                    resolved,rel_issues=resolve(plan['author_relations'],d,c,checked=True)
-                    issues.extend(rel_issues)
-                    if resolved!=plan['relations']:add('RELATION_RESULT_DRIFT','relations','关系协调结果与实际决策或作者关系不一致。')
-    if (isinstance(d['hierarchy']['priority'],str) and d['hierarchy']['priority'] in CHOICES['priority']
-            and isinstance(color['relationship'],str) and color['relationship'] in CHOICES['color_relationship']):
-        h_expected,c_expected=role_distributions(role_context,d['hierarchy']['priority'],color['relationship'])
-        if any(d['hierarchy'].get(k)!=v for k,v in h_expected.items()):
-            add('HIERARCHY_WEIGHT_DRIFT','hierarchy.weight_targets','视觉权重必须与作者同组目标或未绑定设计偏好一致。')
-        if any(color.get(k)!=v for k,v in c_expected.items()):
-            add('COLOR_WEIGHT_DRIFT','color.weight_targets','色彩权重必须与作者画面面积目标或未绑定配色偏好一致。')
-    status='invalid' if any(x['severity']=='error' for x in issues) else 'conditional' if any(x['severity']=='conditional' for x in issues) else 'valid'
-    return {'status':status,'issues':issues,'image_quality':'not_inspected'}
+        if not equal(v,actual[k]):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者视觉约束不得被默认或替代方案覆盖。')
+    return issues
+
+
+def _difference(observed,expected,path=''):
+    """First mismatched JSON path. Numbers may be reserialized as int/float;
+    booleans are not numbers in the protocol."""
+    if isinstance(expected,dict):
+        if not isinstance(observed,dict):return path
+        missing=expected.keys()-observed.keys();extra=observed.keys()-expected.keys()
+        if missing or extra:return path+'.'+str(sorted(missing|extra)[0])
+        for k,value in expected.items():
+            diff=_difference(observed[k],value,path+'.'+k)
+            if diff is not None:return diff
+    elif isinstance(expected,list):
+        if not isinstance(observed,list) or len(observed)!=len(expected):return path
+        for i,value in enumerate(expected):
+            diff=_difference(observed[i],value,path+'.'+str(i))
+            if diff is not None:return diff
+    elif type(expected) is bool or type(observed) is bool:
+        if type(expected) is not type(observed) or expected!=observed:return path
+    elif observed!=expected:return path
+    return None
+
+
+def _replay(plan):
+    """Rebuild one decision from its author record, then compare the export."""
+    def reject(code,path,msg):return None,_receipt([issue(code,path,msg)])
+    required={'kind','schema_version','id','objective','available','author_constraints','author_techniques','author_frame','decisions'}
+    if not isinstance(plan,dict) or not required<=plan.keys():
+        return reject('INVALID_DECISION','decision','缺少审美决策及必需作者来源。')
+    if plan['kind']!='aesthetic_decision' or type(plan['schema_version']) is not int or plan['schema_version']!=SCHEMA_VERSION:
+        return reject('INVALID_DECISION_SCHEMA','schema_version','请用当前协议从原简报重新生成决策。')
+    frame=plan['author_frame'];selected=plan['author_techniques']
+    if not isinstance(frame,dict) or frame.keys()-{'aspect_ratio','framing','objective','template'}:
+        return reject('INVALID_AUTHOR_FRAME','author_frame','作者视觉来源不符合当前协议。')
+    if not isinstance(selected,dict) or selected.keys()-set(AXES) or any(not isinstance(v,list) for v in selected.values()):
+        return reject('INVALID_TECHNIQUES','author_techniques','作者技法须按已知轴登记。')
+    source={**frame,'constraints':plan['author_constraints'],'available':plan['available']}
+    if 'template' not in frame:
+        source['techniques']=[i for axis in AXES for i in selected.get(axis,[])]
+    if 'author_relations' in plan:source['relations']=plan['author_relations']
+    canonical=design(source)
+    if canonical['status']=='invalid':return canonical,_receipt(canonical['issues'])
+    expected=canonical['options'][0]
+    diff=_difference({k:v for k,v in plan.items() if k!='validation'},{k:v for k,v in expected.items() if k!='validation'})
+    if diff is None:return canonical,expected['validation']
+    path=diff.lstrip('.')
+    code='UNKNOWN_DECISION_FIELD' if path in plan.keys()-expected.keys() else 'RELATION_RESULT_DRIFT' if path.startswith('relations') else 'GEOMETRY_GUIDE_DRIFT' if path.startswith('decisions.composition.geometry') else 'AUTHOR_CONSTRAINT_CHANGED' if path in ('objective','decisions.composition.aspect_ratio','decisions.composition.framing') else 'DECISION_RESULT_DRIFT'
+    return canonical,_receipt([*expected['validation']['issues'],issue(code,path,'导出结果与作者来源重新计算的决策不一致。')])
+
+
+def validate(plan: Any) -> dict:
+    return _replay(plan)[1]
+
+
+def validate_report(report: Any) -> dict:
+    if not isinstance(report,dict) or not isinstance(report.get('options'),list) or len(report['options'])!=1:
+        return _receipt([issue('INVALID_REPORT','options','审美报告须包含恰好一个可复验的决策。')])
+    canonical,result=_replay(report['options'][0])
+    if result['status']=='invalid':return result
+    # Status/receipt is deliberately recomputed, never trusted.
+    observed={k:v for k,v in report.items() if k not in {'options','status'}}
+    expected={k:v for k,v in canonical.items() if k not in {'options','status'}}
+    diff=_difference(observed,expected)
+    if diff is not None:
+        return _receipt([issue('REPORT_RESULT_DRIFT',diff.lstrip('.'),'报告来源、版本或其他导出元数据与重放结果不一致。')])
+    return {'status':result['status'],'options':[result],'image_quality':'not_inspected'}
 
 
 _DEFAULT=object()
 
 def design(brief: Any=_DEFAULT) -> dict:
     """Replay one explicitly selected combination; never recommend or score."""
-    brief={} if brief is _DEFAULT else deepcopy(brief)
+    brief={} if brief is _DEFAULT else brief
     issues=brief_errors(brief)
-    def rejected(rows):return {'kind':'aesthetic_decisions','status':'invalid','issues':rows,'options':[],'image_quality':'not_inspected'}
+    def rejected(rows):return {'kind':'aesthetic_decisions','schema_version':SCHEMA_VERSION,'status':'invalid','issues':rows,'options':[],'image_quality':'not_inspected'}
     if issues:return rejected(issues)
-    relation_facts=inspect(brief['relations']) if 'relations' in brief else None
+    relation_facts=inspect(brief['relations'],brief.get('constraints',{})) if 'relations' in brief else None
     if relation_facts and any(x['severity']=='error' for x in relation_facts[2]):return rejected(relation_facts[2])
     template=brief.get('template')
     if 'template' in brief:
@@ -398,13 +404,13 @@ def design(brief: Any=_DEFAULT) -> dict:
         if 'primary_box' in c:
             defaults.pop('anchor',None);defaults.pop('visible_height',None)
         effective={k:item[k] for k in ('objective','framing','aspect_ratio','techniques')}
-        effective.update({k:deepcopy(v) for k,v in brief.items() if k not in ('template','constraints')})
+        effective.update({k:v for k,v in brief.items() if k not in ('template','constraints')})
         effective['constraints']={**defaults,**c}
         modified=any(k in brief and not equal(brief[k],item[k]) for k in ('objective','framing','aspect_ratio')) or any(k not in item['constraints'] or not equal(v,item['constraints'][k]) for k,v in c.items())
     else:
         if not any(brief.get(k) for k in ('techniques','constraints','framing','aspect_ratio','relations')):
             return rejected([issue('EXPLICIT_SELECTION_REQUIRED','template','用 ds catalog --templates 查看实图排序模板，再明确选择；也可提供手动视觉技法。')])
-        effective=deepcopy(brief);modified=False
+        effective={**brief,'constraints':dict(brief.get('constraints',{}))};modified=False
     if 'relations' in brief:
         ev,values,rel_issues=relation_facts
         authored=brief.get('constraints',{})
@@ -426,12 +432,22 @@ def design(brief: Any=_DEFAULT) -> dict:
         c.update(values);effective['constraints']=c
         effective['available']={**available,**ev}
         if template is not None and brief['relations']:modified=True
-    issues=brief_errors(effective)
-    if issues:return rejected(issues)
+    if template is not None or relation_facts is not None:
+        issues=_geometry_constraint_errors(effective.get('constraints',{}))
+        if issues:return rejected(issues)
     opt=_option(effective,brief)
+    issues=_semantic_issues(opt)
+    if _status(issues)=='invalid':return rejected(issues)
+    if relation_facts is not None:
+        # Graph was checked at the public boundary. The compiled plan is
+        # coordinated once; external validation replays this same path.
+        opt['relations'],resolved_issues=resolve(brief['relations'],opt['decisions'],brief.get('constraints',{}))
+        issues.extend(relation_facts[2]);issues.extend(resolved_issues)
+    issues.extend(evidence_issues(opt))
+    opt['validation']=_receipt(issues)
     status=opt['validation']['status']
-    if status=='invalid':return rejected(opt['validation']['issues'])
-    return {'kind':'aesthetic_decisions','schema_version':1,'status':status,
+    if status=='invalid':return rejected(issues)
+    return {'kind':'aesthetic_decisions','schema_version':SCHEMA_VERSION,'status':status,
             'template':template,'template_modified':modified,
             'objective':effective.get('objective','balanced'),'options':[opt],'image_quality':'not_inspected',
             'scope':'明确选定的一份审美决策；未评价当前成图，不生成内容或提示词。'}

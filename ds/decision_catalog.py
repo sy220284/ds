@@ -17,6 +17,15 @@ COMPOSITION_GROUP = {
 }
 
 
+# Specific visual structures need more evidence than a generic carrier flag.
+COMPOSITION_EVIDENCE={
+    'triangular':'至少三个明确且不共线的锚点',
+    'radial':'至少两个方向不同、汇向同一主读区的明确引导关系',
+    'closed-loop':'明确的返回路径或有向回读闭环',
+    's-curve':'明确路径中至少两次方向相反的转折',
+}
+
+
 @dataclass(frozen=True)
 class Technique:
     id: str
@@ -29,6 +38,7 @@ class Technique:
     def public(self) -> dict:
         out=asdict(self)
         if self.axis=='composition':out['responsibility']=COMPOSITION_GROUP[self.id]
+        if self.id in COMPOSITION_EVIDENCE:out['specific_evidence']=COMPOSITION_EVIDENCE[self.id]
         return out
 
 

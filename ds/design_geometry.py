@@ -80,11 +80,9 @@ def ratio(v: Any) -> bool:
                 and math.isfinite(float(m.group(1))/float(m.group(2))) and float(m.group(1))/float(m.group(2))>0)
 
 
-def light_bearing(azimuth:float,elevation:float) -> float | None:
-    # Use the horizontal projection of the actual direction vector.
-    # A vertical light has no defined horizontal bearing.
-    x,_,z=light_vector(azimuth,elevation)
-    return abs(math.degrees(math.atan2(x,z))) if x or z else None
+def horizontal_bearing(light):
+    x,_,z=light
+    return abs(math.degrees(math.atan2(x,z))) if math.hypot(x,z)>1e-8 else None
 
 
 def equal(a: Any,b: Any) -> bool:

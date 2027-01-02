@@ -1,9 +1,10 @@
-import json, pathlib, tempfile, unittest, struct
+import json, pathlib, tempfile, unittest
+from PIL import Image
 from pilot_review import inspect_manifest, blind_pairs, summarize_judgments, ratio_error, geometry_observation
 
 def png(path, w=941, h=1672):
-    # A real PNG header is enough for size inspection, not image validity.
-    path.write_bytes(b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',w,h)+b'\x08\x02\x00\x00\x00')
+    Image.new('RGB',(w,h),(30,60,90)).save(path)
+
 
 class TestPilotReview(unittest.TestCase):
     def test_size(self):

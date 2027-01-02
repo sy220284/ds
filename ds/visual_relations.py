@@ -78,7 +78,7 @@ def _aspect(s):
     return float(a)/float(b)
 
 
-def inspect(value):
+def inspect(value,author_constraints):
     """Validate structure/ownership once and infer only directly witnessed carriers."""
     issues=[];derived={};constraints={}
     def add(code,path,msg,severity='error'):
@@ -226,7 +226,8 @@ def inspect(value):
             for k in ('azimuth_deg','elevation_deg','quality'):
                 if k in l:constraints[('key_'+k) if k.endswith('_deg') else k]=l[k]
     if len({r['layer'] for r in regions.values() if 'layer' in r})>1:derived['depth_layers']=True
-    if len([r for r in regions.values() if 'box' in r or 'anchor' in r])>1:derived['multiple_anchors']=True
+    if sum('box' in r or 'anchor' in r or (r['role']=='primary' and ('anchor' in author_constraints or 'primary_box' in author_constraints))
+           for r in regions.values())>1:derived['multiple_anchors']=True
     if any(r['role']=='support' for r in regions.values()):derived['secondary_region']=True
     for l in links:
         k=l['kind']
@@ -428,19 +429,18 @@ def fit_primary(relations,comp,locked):
     if not lock_a:comp['anchor']=[round(x,10),round(y,10)]
 
 
-def resolve(relations,decisions,author_constraints,*,checked=False):
-    """Recompute declared graph and actual bindings from exported decisions."""
-    issues=[] if checked else inspect(relations)[2]
-    if any(x['severity']=='error' for x in issues):return {},issues
+def resolve(relations,decisions,author_constraints):
+    """Coordinate an already inspected graph and compiled decisions once."""
+    issues=[]
     def add(code,path,msg,severity='error'):issues.append(issue(code,'relations.'+path,msg,severity))
-    regions={x['id']:deepcopy(x) for x in relations.get('regions',[])}
+    regions={x['id']:x for x in relations.get('regions',[])}
     primary=next((x for x in regions.values() if x['role']=='primary'),None)
     comp=decisions['composition'];light=decisions['lighting'];color=decisions['color']
     a=_aspect(comp['aspect_ratio']);h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
     scope='declared_box' if box is not None else 'unknown_width'
     if primary is not None:
         sr=primary.get('shape_ratio')
-        if box is not None and sr is not None and not equal(box[2]*a/box[3],sr):
+        if box is not None and sr is not None and not math.isclose(box[2]*a/box[3],sr,rel_tol=1e-8):
             add('SHAPE_RATIO_CONFLICT','geometry','已有框的画幅几何和声明的视觉形状比例不一致。')
         if box is None and sr is not None:
             w=h*sr/a
@@ -466,7 +466,7 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
     coords={}
     for rid,r in regions.items():
         b=box if r is primary and box is not None else r.get('box')
-        if r is not primary and b is not None and 'shape_ratio' in r and not equal(b[2]*a/b[3],r['shape_ratio']):
+        if r is not primary and b is not None and 'shape_ratio' in r and not math.isclose(b[2]*a/b[3],r['shape_ratio'],rel_tol=1e-8):
             add('SHAPE_RATIO_CONFLICT','geometry','辅助区域已有框与已声明形状比例不一致。')
         pt=anchor if r is primary else r.get('anchor',_center(b) if b is not None else None)
         surface=deepcopy(r.get('surface',{}))
@@ -480,7 +480,14 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         b=coords[rid]['box'];pt=coords[rid]['anchor']
         for aid in chain:
             pb=coords[aid]['box']
-            if pb is None:continue
+            if pb is None:
+                if regions[aid] is primary:
+                    lo,hi=anchor[1]-h/2,anchor[1]+h/2
+                    if b is not None:outside=b[1]<lo-1e-9 or b[1]+b[3]>hi+1e-9
+                    else:outside=pt is not None and not lo-1e-9<=pt[1]<=hi+1e-9
+                    if outside:add('SUBREGION_OUTSIDE_PARENT','regions',
+                        f'明确细部区域 {rid} 超出已知主区 {aid} 纵向范围，不推测未知宽度。')
+                continue
             outside=(not (_contains(pb,b[:2]) and _contains(pb,[b[0]+b[2],b[1]+b[3]]))
                      if b is not None else pt is not None and not _contains(pb,pt))
             if r is primary and b is None and pt is not None:
@@ -623,7 +630,7 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,
                         'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
         if l['vector'] is None:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
-    precision=resolve_precision(relations,decisions,coords,palette,links,a)
+    precision=resolve_precision(relations,decisions,coords,palette,links,a,author_constraints)
     for i,row in enumerate(precision['composition']):
         if (row['kind']=='frames' and 'frame-within' in selected
                 and row.get('geometry',{}).get('target_box_coverage')==0):
