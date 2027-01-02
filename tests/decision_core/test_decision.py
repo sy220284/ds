@@ -214,8 +214,8 @@ class DecisionContract(unittest.TestCase):
         self.assertAlmostEqual(sum(d['color']['weight_targets'].values()),1)
         self.assertEqual(d['color']['weight_scope'],'design_distribution_not_measured_area')
 
-    def test_explicit_negative_space_cannot_be_asserted_when_existing_frame_is_full(self):
+    def test_full_bounding_box_can_still_contain_negative_shape(self):
         rc,out,err=cli('design','-',data={'techniques':['negative-space'],'constraints':{'primary_box':[0,0,1,1]}})
-        self.assertEqual(rc,2,(out,err));self.assertIn('NEGATIVE_SPACE_CONFLICT',{i['code'] for i in out['issues']})
+        self.assertEqual(rc,0,(out,err));self.assertIn('NEGATIVE_SPACE_CONFLICT',{i['code'] for i in out['options'][0]['validation']['issues']})
 
 if __name__=='__main__': unittest.main()

@@ -10,9 +10,9 @@ import math
 from typing import Any
 from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP
 from .aesthetic_templates import templates
-from .design_geometry import (guides, light_vector, visual_weights, color_weights,
+from .design_geometry import (guides, light_vector,
                               issue, number, vector, ratio, horizontal_bearing, equal, box_violation)
-from .visual_relations import inspect, fit_primary, resolve
+from .visual_relations import inspect, fit_primary, resolve, role_distributions
 from .visual_precision import equivalent_focal
 from .composition_evidence import evidence_issues
 
@@ -190,16 +190,15 @@ def _option(brief:dict, author:dict) -> dict:
         elif side=='bottom':y=.5-(1-h)*.25
         anchor=[round(x,10),round(y,10)]
     neg=c.get('negative_space', 'left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced')
-    hierarchy=_with_effect(ids['hierarchy']);priority=c.get('priority',hierarchy['priority']);hierarchy.update(priority=priority,relation=LABELS[priority],weight_targets=visual_weights(priority),weight_scope='design_priority_not_measured_saliency')
+    hierarchy=_with_effect(ids['hierarchy']);priority=c.get('priority',hierarchy['priority']);hierarchy.update(priority=priority,relation=LABELS[priority])
     composition=_with_effect(ids['composition'],aspect_ratio=aspect,framing=frame,anchor=anchor,visible_height=h,
                              primary_box=deepcopy(box),negative_space=neg,no_crop=True,
                              supports=[_with_effect(i) for i in support_ids], geometry=guides(comp_ids,anchor))
-    if 'relations' in author:
-        fit_primary(author['relations'],composition,author.get('constraints',{}))
-        anchor=composition['anchor']
-        if 'negative_space' not in c:
-            composition['negative_space']='left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced'
-        composition['geometry']=guides(comp_ids,anchor)
+    fit_primary(author.get('relations',{}),composition,author.get('constraints',{}))
+    anchor=composition['anchor']
+    if 'negative_space' not in c:
+        composition['negative_space']='left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced'
+    composition['geometry']=guides(comp_ids,anchor)
     space=_with_effect(ids['space']);space.update(depth=c.get('depth',space['depth']),separation='主要阅读区域可辨；前后层关系沿已声明结构组织。')
     camera=_with_effect(ids['camera']);camera.setdefault('height','eye-level');camera.setdefault('pitch_deg',0);camera.setdefault('yaw_deg',0);camera.setdefault('roll_deg',0);camera.setdefault('projection','perspective')
     if 'camera_height' in c:camera['height']=c['camera_height']
@@ -221,7 +220,9 @@ def _option(brief:dict, author:dict) -> dict:
     for k in ('temperature','saturation'):
         if k in c:color[k]=c[k]
     if color['mode']=='achromatic' and 'saturation' not in c:color['saturation']=0
-    color['relation']=COLOR[color['relationship']];color['weight_targets']=color_weights(color['relationship']);color['weight_scope']='design_distribution_not_measured_area';color['accent_scope']='仅分配已声明色彩的视觉权重，不改变实体固有色设定。'
+    color['relation']=COLOR[color['relationship']];color['accent_scope']='仅分配已声明色彩的视觉权重，不改变实体固有色设定。'
+    h_weights,c_weights=role_distributions(author.get('relations',{}),priority,color['relationship'])
+    hierarchy.update(h_weights);color.update(c_weights)
     texture=_with_effect(ids['texture']);texture['detail']=c.get('detail',texture['detail']);texture['relation']='随已有材质和距离分配可辨细节，保护关键轮廓。'
     finish=_with_effect(ids['finish'])
     for k in ('medium','tonal_curve','grain','halation'):
@@ -274,7 +275,7 @@ def _semantic_issues(plan):
     if not 0<h<=1 or not all(0<=v<=1 for v in anchor) or anchor[1]-h/2 < -1e-9 or anchor[1]+h/2 >1+1e-9:
         add('FRAME_OUT_OF_BOUNDS','composition','拟定可见范围超出画幅；不裁切或拉伸。')
     if b is not None and b[2]*b[3]>=1-1e-9 and any(i in composition_ids for i in ('negative-space','count-white')):
-        add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确保留框已占满画面，不存在所选负形留白区域。')
+        add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确主区矩形框填满画面；外部留白空间不足，内部负形仍可能存在。','warning')
     if 'centered' in composition_ids and not equal(anchor[0],.5):
         add('COMPOSITION_ANCHOR_CONFLICT','composition.anchor','中心构图需要主锚点居中；保留作者锚点须改选相容构图。')
     if 'thirds' in composition_ids and min(abs(anchor[0]-1/3),abs(anchor[0]-2/3))>.07:
@@ -287,15 +288,15 @@ def _semantic_issues(plan):
     if light['technique']=='silhouette' and (light['key_vector'][2]>=-1e-8 or light['fill'] in ('moderate','high')):
         add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
     if ab is not None:
-        if light['technique'] in ('rim-light','volume-light') and ab<45:
+        if light['technique']=='rim-light' and ab<45:
             add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
         if light['technique'] in ('side-light','split-light') and ab<15:
             add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
-        if light['technique']=='rembrandt' and ab<15 and abs(light['key_elevation_deg'])<15:
+        if light['technique']=='rembrandt' and ab<15 and abs(light['key_vector'][1])<math.sin(math.radians(15)):
             add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
         if light['technique'] in ('soft-frontal','butterfly') and ab>90:
             add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
-    elif light['technique'] in ('rim-light','volume-light','side-light','split-light','rembrandt'):
+    elif light['technique'] in ('rim-light','side-light','split-light','rembrandt','butterfly'):
         add('LIGHT_DIRECTION_UNRESOLVED','lighting','主光近乎垂直，无法据方位确认所选侧向或后向光型。','warning')
     if light['technique']=='hard-shadow' and light['quality'] in ('soft','diffuse'):
         add('LIGHT_QUALITY_NOTE','lighting','硬光几何与明确柔和光质未必产生清楚影缘；保留作者选择并复核受光效果。','warning')
