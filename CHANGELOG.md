@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 (canonical replay and verified observations)
+
+- Use one compilation and semantic gate; validation replays the authored source and checks the canonical result and report. Protocol v2 records template provenance, and historical v1 reports must be regenerated.
+- Require concrete evidence for triangle, radial, closed-loop and S-curve confirmation; consistently use authored global anchors, known vertical extent, actual light vectors, effective local illumination, and explicit layer distances.
+- Fully decode single-frame native PNGs before blinded pairing, preserve repeated-content evidence without overstating independence, and bind external mask/color findings to a validated decision and source hashes. No additional core input fields, dependencies, commands or aesthetic scores.
+
 ## 0.19.0 (explicit geometry and external pixel evidence)
 
 - Measure only known frame, balance and repetition geometry without altering authored inputs, selecting techniques or assigning quality scores.

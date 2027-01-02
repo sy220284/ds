@@ -114,15 +114,17 @@ def inspect_precision(relations, regions):
     def add(code,path,msg,severity='error'):
         issues.append(issue(code,'relations.'+path,msg,severity))
     def check(value,kind,path,*,embedded=False):
-        if not isinstance(value,dict):
-            add('INVALID_PRECISION',path,'精细视觉参数须为对象。');return
-        fields=SCHEMA[kind]
+        # Embedded core objects have already passed inspect().
+        if not embedded and not isinstance(value,dict):
+            add('INVALID_PRECISION',path,'精细视觉参数须为对象。');return False
+        fields=SCHEMA[kind];valid=True
         if not embedded:
             for k in value.keys()-fields.keys():
-                add('UNKNOWN_PRECISION_FIELD',path+'.'+k,'未登记的精细审美字段。')
+                add('UNKNOWN_PRECISION_FIELD',path+'.'+k,'未登记的精细审美字段。');valid=False
         for k in value.keys() & fields.keys():
             if not _valid(value[k],fields[k]):
-                add('INVALID_PRECISION',path+'.'+k,'不符合字段类型或单位：'+str(fields[k]))
+                add('INVALID_PRECISION',path+'.'+k,'不符合字段类型或单位：'+str(fields[k]));valid=False
+        return valid
     for k in ROOT_EXTRA & relations.keys():check(relations[k],k,k)
     for rid,r in regions.items():
         for k in (REGION_EXTRA-{'attention'}) & r.keys():check(r[k],'region.'+k,'regions.'+rid+'.'+k)
@@ -134,8 +136,8 @@ def inspect_precision(relations, regions):
         check(l,'light',f'lights.{i}',embedded=True)
         for j,e in enumerate(l.get('effects',[])):
             path=f'lights.{i}.effects.{j}'
-            check(e,'light.effect',path,embedded=True)
-            if 'path' in e and _valid(e['path'],'light_path'):
+            valid=check(e,'light.effect',path,embedded=True)
+            if valid and 'path' in e:
                 for k,hop in enumerate(e['path']):
                     region=regions.get(hop['region'])
                     if region is None:add('UNKNOWN_LIGHT_PATH_REGION',path+f'.path.{k}','传递路径必须引用已有区域。')
@@ -165,6 +167,15 @@ def inspect_precision(relations, regions):
     p=_distance(primary.get('space',{}))
     if p is not None and 'distance_m' in opt and not math.isclose(p,opt['distance_m'],rel_tol=1e-8):
         add('CAMERA_DISTANCE_CONFLICT','optics.distance_m','相机轴向主体距离与区域已声明距离不同。')
+    by_layer={k:[] for k in ('near','mid','far')}
+    for rid,r in regions.items():
+        d=_distance(r.get('space',{}),opt.get('distance_m') if r['role']=='primary' else None)
+        if 'layer' in r and d is not None:by_layer[r['layer']].append((d,rid))
+    known=[rows for rows in by_layer.values() if rows]
+    for front,back in zip(known,known[1:]):
+        a,ra=max(front);b,rb=min(back)
+        if a>b:add('LAYER_DISTANCE_CONFLICT','regions.'+ra+'.space',
+                   f'已声明前层 {ra} 的轴向距离远于后层 {rb}。')
     for i,l in enumerate(relations.get('links',[])):
         if l['kind']!='occludes':continue
         a,b=(_distance(regions[q].get('space',{})) for q in (l['from'],l['to']))
@@ -227,7 +238,7 @@ def _blur(path,interval,duration,camera_path,camera_interval):
         end=sample(camera_path,t);delta=[delta[i]-end[i]+camera_path[0][i] for i in range(2)]
     return [round(x,10) for x in delta] if vector(delta,2) else None
 
-def resolve_precision(relations, decisions, coords, palette, links, aspect):
+def resolve_precision(relations, decisions, coords, palette, links, aspect, author_constraints):
     """Derive geometry/optics and preserve local target parameters separately."""
     regions={r['id']:r for r in relations.get('regions',[])}
     opt=relations.get('optics',{});tone=relations.get('tone',{});exp=relations.get('exposure',{})
@@ -301,7 +312,7 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect):
                      'relative_blur_vector':_blur(path,mot.get('interval_s'),exp.get('duration_s'),exp.get('camera_path'),exp.get('interval_s')),
                      'scope':'projected_path_approximation_not_rendered_motion'}
     composition=[]
-    geometry=measure_links(regions,coords,links,aspect)
+    geometry=measure_links(regions,coords,links,aspect,author_constraints)
     for i,l in enumerate(links):
         f,t=l['from'],l['to']
         composition.append({'from':f,'to':t,'kind':l['kind'],'shape':l.get('shape'),

@@ -80,8 +80,9 @@ def ratio(v: Any) -> bool:
                 and math.isfinite(float(m.group(1))/float(m.group(2))) and float(m.group(1))/float(m.group(2))>0)
 
 
-def bearing(v: float) -> float:
-    return (v+180)%360-180
+def horizontal_bearing(light):
+    x,_,z=light
+    return abs(math.degrees(math.atan2(x,z))) if math.hypot(x,z)>1e-8 else None
 
 
 def equal(a: Any,b: Any) -> bool:
