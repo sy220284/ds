@@ -49,6 +49,7 @@ def main(argv=None):
     d.add_argument('--template',help='从实图排序模板库选择 ID。')
     c=commands.add_parser('catalog',help='检索统一审美技法目录。')
     c.add_argument('--axis',choices=AXES);c.add_argument('--id',dest='identity')
+    c.add_argument('--query',help='按技法名、别名及可见效果检索，只列目录，不自动选用。')
     c.add_argument('--templates',action='store_true',help='查看按实图人工评估排序的模板。');c.add_argument('--template',help='查看具体模板。')
     c.add_argument('--relations',action='store_true',help='查看统一视觉关系字段及角色。')
     v=commands.add_parser('validate',help='复验一份已输出的审美决策，不相信已有验收标记。')
@@ -63,16 +64,16 @@ def main(argv=None):
                 brief={**brief,'template':args.template}
             out=design(brief);code=2 if out['status']=='invalid' else 0
         elif args.command=='catalog' and args.relations:
-            if args.templates or args.template is not None or args.axis or args.identity:
+            if args.templates or args.template is not None or args.axis or args.identity or args.query is not None:
                 raise ValueError('视觉关系、技法和模板目录分别查看。')
             out=relation_catalog();code=0
         elif args.command=='catalog' and (args.templates or args.template is not None):
-            if args.axis or args.identity:raise ValueError('技法目录和模板目录须分别查看。')
+            if args.axis or args.identity or args.query is not None:raise ValueError('技法目录和模板目录须分别查看。')
             rows=templates(args.template)
             if args.template is not None and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TEMPLATE','template','未知模板。')]};code=2
             else:out={'kind':'aesthetic_templates','templates':rows,'count':len(rows),'ranking_scope':'observed_review_within_family_only'};code=0
         elif args.command=='catalog':
-            rows=catalog(args.axis,args.identity)
+            rows=catalog(args.axis,args.identity,args.query)
             if args.identity and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2
             else:
                 axes={row['axis'] for row in rows}

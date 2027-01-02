@@ -105,3 +105,37 @@ class CatalogMatrix(unittest.TestCase):
         self.assertEqual(result['options'][0]['decisions']['camera']['technique'],'reflection-view')
 
 if __name__=='__main__':unittest.main()
+
+class CatalogSearch(unittest.TestCase):
+    def test_search_is_discovery_not_selection(self):
+        from ds.decision_catalog import catalog
+        from .test_decision import cli
+        for query, expected in {
+            '框景':'frame-within','前景遮挡':'overlap','冷暖':'warm-cool',
+            '逆光':'rim-light','侧逆光':'rim-light','浅景深':'selective-focus',
+            '三分法':'thirds','s形构图':'s-curve','伦勃朗':'rembrandt',
+            'Dutch Angle':'dutch','长曝光':'long-exposure',
+        }.items():
+            with self.subTest(query=query):
+                rc,data,err=cli('catalog','--query',query)
+                self.assertEqual(rc,0,(data,err))
+                self.assertIn(expected,[r['id'] for r in data['techniques']])
+        self.assertEqual(catalog(query='回眸'),[])
+        self.assertEqual(catalog(query='系鞋带'),[])
+        self.assertEqual(catalog(axis='camera',query='冷暖'),[])
+        self.assertEqual(cli('catalog','--query','不存在的技法')[1]['count'],0)
+        self.assertEqual(cli('design','-',data={'techniques':['框景']})[0],2)
+        self.assertEqual(cli('catalog','--id','框景')[0],2)
+        self.assertEqual(cli('catalog','--templates','--query','框景')[0],2)
+
+    def test_catalog_has_concrete_mechanism_and_distinguishing_note(self):
+        from ds.decision_catalog import catalog
+        rows=catalog()
+        self.assertEqual(len(rows),124)
+        for row in rows:
+            self.assertTrue(row['effect'])
+            self.assertTrue(row['aliases'])
+            self.assertTrue(row['observable'])
+            self.assertTrue(row['boundary'])
+        self.assertEqual(len({r['observable'] for r in rows}),124)
+        self.assertEqual(len({r['boundary'] for r in rows}),124)

@@ -18,6 +18,8 @@ def _entry(identity, name, techniques, constraints, scores, notes, sample_count=
         'required_carriers':sorted({c for t in techniques for c in BY_ID[t].requires}),
         'review':{'scope':'provisional_human_visual_review','date':'2027-01-01',
                   'model_version':'unconfirmed','score':sum(scores),
+                  'evidence_status':'historical_observation_unlinked',
+                  'reviewer_verification':'unconfirmed','ranking_scope':'exploratory_not_reproduced',
                   'criteria':dict(zip(CRITERIA,scores)), 'max_per_criterion':20,
                   'sample_count':sample_count,'scored_sample_count':1,'discarded_trials':discarded,
                   'observation':notes[1], 'weakness':notes[2]},

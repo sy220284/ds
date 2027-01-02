@@ -13,12 +13,14 @@ ds catalog --template arc-shadow
 ds design --template arc-shadow examples/visual-brief.json > decision.json
 ds validate decision.json
 ds catalog --axis composition
+ds catalog --axis lighting --query 逆光
+ds catalog --query 框景
 ds catalog --relations
 ds design examples/visual-relations.json > coordinated.json
 ds validate coordinated.json
 ```
 
-模板按同类实际样图的人工审美评估排序，分数由已观察的图像获得，不是程序预测；首批三套仅为同类试验的初步视觉顺序，不是成图保证。选择模板时可提供实际存在的视觉载体（如弧线或反射面）、画幅和明确视觉约束。未确认载体只被标为条件，不凭空生成，也不会换成另一个模板。
+模板保留同类初步视觉观察的历史排序，不是程序预测。首批三套每套仅一张计分样图，原图及评审来源未关联到可复验证据，不能据此证明排名稳定或成图收益。选择模板时可提供实际存在的视觉载体（如弧线或反射面）、画幅和明确视觉约束。未确认载体只被标为条件，不凭空生成，也不会换成另一个模板。
 
 也可以直接明确手法：
 
@@ -26,13 +28,15 @@ ds validate coordinated.json
 {"framing":"close","techniques":["golden-ratio","side-light","tone-on-tone"],"constraints":{"front_detail_required":true}}
 ```
 
+目录检索仅匹配技法 ID、名称、别名和可见效果，不解析创作简报、不自动应用技法；结果由创作者选择准确 ID。每项技法提供作用描述、可观察效果与使用边界，边界是区分技法的说明而非新增限制。
+
 手动部分选值使用固定中性补齐，而非根据目标推荐。没有明确选择时，`design` 指引查看模板目录。
 
 ## 完整视觉关系
 
 在同一份 JSON 的 `relations` 中，创作者明确给出视觉区域和细部、几何联系、前后景、阅读顺序、独立光源及具体受光面、色彩区和表面性质。可保护局部区域；光源分主光、补光、轮廓、环境及实景光，一个光源可作用于不同细部与材质。
 
-- 已有框原样保留；只在未锁的规划中依照实际形状比例、画幅和子区适配，拒绝真实不可能的尺寸。
+- 已有框原样保留；只在未锁的规划中依照实际形状比例、画幅、已知祖先框及全部已知细部共同适配，拒绝真实不可能的尺寸。
 - 关系得出可读的色彩权重、焦域、光源向量与局部受光表。作者明确的法线可计算几何入射或镜面方向提示；不仿真亮度、像素或影长。
 - 未声明的实体、光源、形状或物理属性不会凭空新增。明确冲突阻止，无确定矛盾的构图、光质、近景遮挡风险只提示。
 

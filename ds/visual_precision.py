@@ -304,7 +304,7 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect):
         f,t=l['from'],l['to']
         composition.append({'from':f,'to':t,'kind':l['kind'],'shape':l.get('shape'),
                             'coverage':l.get('coverage'),'negative_shape':l.get('negative_shape'),'weight':l.get('weight'),
-                            **_path_metrics(l.get('points'),aspect),
+                            **_path_metrics(None if l.get('shape')=='loop' and len(l.get('points',[]))==2 and l['points'][0]==l['points'][1] else l.get('points'),aspect),
                             'target_rgb_difference':_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None,
                             'target_hue_separation_deg':_hue_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None})
     lighting={}
