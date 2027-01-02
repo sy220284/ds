@@ -8,18 +8,21 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, field
 import re
-import colorsys
 import math
 from .decision_catalog import BY_ID
+from .color_math import palette_metrics
 from .composition_evidence import directed_path_witness
-from .relation_scope import scope_slice
+from .relation_scope import scope_slice, color_scope_regions
+from .light_surface_mechanisms import (source_direction, angular_reach, point_factor, transport_details,
+                                       beam_details, relative_rgb_transfer, enrich_material_relations, shadow_gap)
+from .relation_geometry import area_exceeds_capacity
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
 
 from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, surface_supports, occlusion_active, space_evidence, equivalent_focal)
 
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
-LINKS = {'leads-to','frames','occludes','balances','separates','mirror','repeats'}
+LINKS = {'balances', 'color-context', 'color-gradient', 'color-mix', 'color-overlap', 'connects', 'contacts', 'continues', 'directs', 'frames', 'leads-to', 'mirror', 'occludes', 'projection-edge', 'refracts', 'repeats', 'separates'}
 SHAPES = {'straight','curve','s-curve','c-curve','radial','loop'}
 LIGHT_ROLES = {'key','fill','rim','ambient','practical'}
 QUALITIES = {'soft','medium','hard','diffuse'}
@@ -31,9 +34,9 @@ COLOR_ROLES = {'dominant','support','accent'}
 ROOT_FIELDS={'regions','links','read_order','lights','shadows'}|ROOT_EXTRA
 COLOR_FIELDS={'hex','role','area'}|set(SCHEMA['region.color'])
 SHADOW_FIELDS={'light','blocker','receiver'}|set(SCHEMA['shadow'])
-REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent'}|REGION_EXTRA
+REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent','contour'}|REGION_EXTRA
 LIGHT_FIELDS={'id','role','azimuth_deg','elevation_deg','quality','temperature','strength','emitter','effects','color_hex'}|set(SCHEMA['light'])
-LINK_FIELDS={'from','to','kind','shape','points','technique'}|set(SCHEMA['link'])
+LINK_FIELDS={'from','to','kind','shape','points','technique','color_overlap'}|set(SCHEMA['link'])
 SURFACE_FIELDS={'reflectance','transmission','texture','normal','roughness','transmission_factor'}|set(SCHEMA['region.surface'])
 EFFECT_FIELDS={'region','kind','direct','coverage','strength'}|set(SCHEMA['light.effect'])
 HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -170,6 +173,15 @@ def _inspect(value,facts):
         if 'layer' in r and not _choice(r['layer'],LAYERS):add('INVALID_LAYER',p+'.layer','选择 near、mid 或 far。')
         if 'box' in r and box_violation(r['box']):add('FRAME_OUT_OF_BOUNDS',p+'.box','已声明框超出画幅，不裁切或拉伸。')
         if 'anchor' in r and not _point(r['anchor']):add('INVALID_ANCHOR',p+'.anchor','须为画内归一化坐标。')
+        if 'contour' in r:
+            contour=r['contour']
+            if (not isinstance(contour,list) or len(contour)<2 or not all(_point(x) for x in contour)
+                    or all(x==contour[0] for x in contour[1:])):
+                add('INVALID_REGION_CONTOUR',p+'.contour','轮廓须为至少两个不同的已知画内有序点；闭合以首尾同点表示。')
+            else:
+                known_box=r.get('box',author_constraints.get('primary_box') if r.get('role')=='primary' else None)
+                if known_box is not None and not box_violation(known_box) and any(not _contains(known_box,x) for x in contour):
+                    add('CONTOUR_BOX_CONFLICT',p+'.contour','明确轮廓与同区已有可见框矛盾。')
         if 'box' in r and 'anchor' in r and not box_violation(r['box']) and _point(r['anchor']) and r['anchor']!=_center(r['box']):
             if not all(equal(a,b) for a,b in zip(r['anchor'],_center(r['box']))):
                 add('GEOMETRY_CONFLICT',p+'.anchor','区域锚点与已有框中心不一致。')
@@ -224,6 +236,12 @@ def _inspect(value,facts):
         if not _choice(l.get('kind'),LINKS):add('INVALID_RELATION_KIND',p+'.kind','请选择已登记关系。')
         if 'technique' in l and (not _id(l['technique']) or l['technique'] not in BY_ID or BY_ID[l['technique']].axis!='composition'):
             add('UNKNOWN_RELATION_TECHNIQUE',p+'.technique','关系可指向一个明确构图技法 ID。')
+        if l.get('kind')=='color-overlap':
+            overlap=l.get('color_overlap')
+            if ref(overlap,p+'.color_overlap') and overlap in (f,t):
+                add('COLOR_OVERLAP_REGION_CONFLICT',p+'.color_overlap','透叠色块须独立于两个未交叠色域。')
+        elif 'color_overlap' in l:
+            add('COLOR_OVERLAP_RELATION_CONFLICT',p+'.color_overlap','交叠色块只用于 color-overlap 关系。')
         if 'shape' in l and not _choice(l['shape'],SHAPES):add('INVALID_PATH_SHAPE',p+'.shape','请选择视觉动线形态。')
         if 'points' in l:
             pts=l['points']
@@ -368,11 +386,13 @@ def _role_distributions(facts,peers,weights,areas,priority,relationship):
         hierarchy={'weight_targets':{},'weight_scope':'author_attention_channels_not_role_distribution'}
     else:
         hierarchy={'weight_targets':visual_weights(priority) if priority is not None else {},
-                   'weight_scope':'design_priority_not_measured_saliency' if priority is not None else 'unbound'}
+                   'weight_scope':('design_priority_without_fixed_distribution' if priority in {'polycentric','distributed'} else
+                                   'design_priority_not_measured_saliency' if priority is not None else 'unbound')}
+    nominal_color_weights=color_weights(relationship) if relationship is not None else {}
     color=({'weight_targets':areas,'weight_scope':'author_frame_area_targets_not_measured'}
            if areas or any(r.get('parent') is None and 'area' in r.get('color',{}) for r in facts.regions.values())
-           else {'weight_targets':color_weights(relationship) if relationship is not None else {},
-                          'weight_scope':'design_distribution_not_measured_area' if relationship is not None else 'unbound'})
+           else {'weight_targets':nominal_color_weights,
+                          'weight_scope':'design_distribution_not_measured_area' if nominal_color_weights else 'unbound'})
     return hierarchy,color
 
 
@@ -555,11 +575,16 @@ def fit_primary(facts,comp,locked,selections,methods):
     # absent width stays absent rather than becoming an invented box.
     children=[]
     if p:
+        # A contour may be only a known boundary fragment. Its points are
+        # actual occupied geometry, not a fabricated complete region box.
+        children.extend([*point,0,0] for point in p.get('contour',[]))
         order,start,end=_region_index(regions)
         for rid in order[start[p['id']]+1:end[p['id']]]:
             r=regions[rid]
             if 'box' in r:children.append(r['box'])
-            elif 'anchor' in r:children.append([*r['anchor'],0,0])
+            else:
+                if 'anchor' in r:children.append([*r['anchor'],0,0])
+                children.extend([*point,0,0] for point in r.get('contour',[]))
     bounds=None
     if children:
         bounds=[min(b[0] for b in children),min(b[1] for b in children),
@@ -780,6 +805,7 @@ def resolve_scene(facts,decisions,selections):
                      'anchor_source':'author' if ('anchor' in r or 'box' in r or
                             (r is primary and ('anchor' in author_constraints or 'primary_box' in author_constraints)))
                             else 'planned' if pt is not None else 'unbound'}
+        if 'contour' in r:coords[rid]['contour']=deepcopy(r['contour'])
     # Carry the tightest known bound on each edge, and its actual author
     # source, through unbounded intermediate regions. No quadratic ancestry
     # copies or invented width for an unknown-width primary.
@@ -799,6 +825,12 @@ def resolve_scene(facts,decisions,selections):
         extent=([b[0],b[1],b[0]+b[2],b[1]+b[3]] if b is not None else
                 [pt[0],pt[1]-h/2,pt[0],pt[1]+h/2] if r is primary and pt is not None and h is not None else
                 [*pt,*pt] if pt is not None else None)
+        if 'contour' in r:
+            contour=r['contour']
+            known=[min(p[0] for p in contour),min(p[1] for p in contour),
+                   max(p[0] for p in contour),max(p[1] for p in contour)]
+            extent=known if extent is None else [min(extent[0],known[0]),min(extent[1],known[1]),
+                                                  max(extent[2],known[2]),max(extent[3],known[3])]
         if extent is not None:
             for i,(v,owner) in enumerate(bounds):
                 if v is not None and (extent[i]<v-1e-9 if i<2 else extent[i]>v+1e-9):
@@ -854,6 +886,11 @@ def resolve_scene(facts,decisions,selections):
         if _sharp_focus_intent(explicit_focus,local_focus,coords[rid]['layer']) and r.get('focus')=='soft':
             add('FOCUS_EXPRESSION_NOTE','regions.'+rid+'.focus','所选清晰目标与明确局部柔焦有所不同，保留作者的局部表达。','warning')
     areas={};palette={};detail_areas={}
+    color_modes={}
+    for local in color.get('local_targets',[]):
+        if 'mode' not in local['targets']:continue
+        for rid in color_scope_regions(facts,local['scope'],local['role']):
+            color_modes.setdefault(rid,set()).add(local['targets']['mode'])
     for rid,r in regions.items():
         if 'color' not in r:continue
         c=r['color']
@@ -863,24 +900,16 @@ def resolve_scene(facts,decisions,selections):
                 target=areas if parent is None else detail_areas.setdefault(parent,{})
                 target[c['role']]=round(target.get(c['role'],0)+c['area'],10)
             b=coords[rid]['box'];pb=coords[parent]['box'] if parent is not None else None
-            if b is not None:
-                capacity=b[2]*b[3]
-                if pb is not None:capacity=(b[2]/pb[2])*(b[3]/pb[3])
-                if (parent is None or pb is not None) and c['area']>capacity+1e-9:
-                    add('REGION_COLOR_AREA_NOTE','regions','色块面积目标超过此区域框上限；核对面积口径，保留明确作者目标。','warning')
+            if area_exceeds_capacity(c['area'],b,pb,local=parent is not None):
+                add('REGION_COLOR_AREA_NOTE','regions','色块面积目标超过此区域框上限；核对面积口径，保留明确作者目标。','warning')
         # Palette metrics describe final targets, never intrinsic or illuminating color.
         if 'hex' not in c:continue
-        rgb=[int(c['hex'][i:i+2],16) for i in (1,3,5)]
-        linear=[(v/255)/12.92 if v/255<=.04045 else ((v/255+.055)/1.055)**2.4 for v in rgb]
-        hue,sat,val=colorsys.rgb_to_hsv(*(x/255 for x in rgb))
-        palette[rid]={**deepcopy(c),'target_relative_luminance':round(sum(x*y for x,y in zip(linear,(.2126,.7152,.0722))),5),
-                      'target_hue_deg':round(hue*360,3) if sat>0 else None,'target_saturation':round(sat,5),'target_value':round(val,5),
+        palette[rid]={**deepcopy(c),**palette_metrics(c['hex']),
                       'area_scope':'within_parent' if r.get('parent') is not None else 'frame'}
-        local_modes={local['targets']['mode'] for local in color.get('local_targets',[])
-                     if 'mode' in local['targets'] and rid in local['scope']['ids']}
-        frame_mode='achromatic' if color.get('relationship')=='achromatic' else color.get('mode')
+        local_modes=color_modes.get(rid,())
+        frame_mode='achromatic' if color.get('relationship')=='achromatic' or facts.constraints.get('saturation')==0 else color.get('mode')
         local_mode=('achromatic' if 'achromatic' in local_modes else 'color' if 'color' in local_modes else frame_mode)
-        if local_mode=='achromatic' and len(set(rgb))>1:
+        if local_mode=='achromatic' and color_target_active(palette,rid) and palette[rid]['target_hue_deg'] is not None:
             add('ACHROMATIC_TARGET_CONFLICT','regions','灰阶成像与明确有色的渲染目标互斥。')
     accent_scopes=[]
     if color.get('relationship')=='accent' or 'muted-accent' in methods:
@@ -955,29 +984,41 @@ def resolve_scene(facts,decisions,selections):
         if l['vector'] is None and l.get('azimuth_deg') is not None and l.get('elevation_deg') is not None:
             l['vector']=light_vector(l['azimuth_deg'],l['elevation_deg'])
         l['vector_source']='unbound' if l['vector'] is None else 'author' if {'azimuth_deg','elevation_deg'}<=authored_angles else 'technique'
-        incidence_severity='error' if l['vector_source']=='author' else 'warning'
         for e in l.get('effects',[]):
             r=regions[e['region']];surface=r.get('surface',{});response=e['kind']
             normal=coords[r['id']]['surface'].get('normal')
-            active=effect_active(l,e,regions)
-            incident=None;mirror_alignment=None
-            if e.get('direct') is True and normal is not None and l['vector'] is not None:
-                incident=round(max(-1,min(1,_dot(normal,l['vector']))),10)
+            beam=beam_details(l,e,regions)
+            active=effect_active(l,e,regions,beam=beam)
+            incident=None;mirror_alignment=None;reachable=None
+            effect_vector,effect_vector_source,point_distance=source_direction(l,r['id'],facts)
+            incidence_severity='error' if effect_vector_source in ('author','geometry') else 'warning'
+            if e.get('direct') is True and normal is not None and effect_vector is not None:
+                incident=round(max(-1,min(1,_dot(normal,effect_vector))),10)
+                reachable=angular_reach(incident,l)
                 if response=='diffuse' and active:
-                    if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。',incidence_severity)
-                    elif incident<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
-                if response=='specular' and active and incident<-1e-8:
+                    if reachable < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。',incidence_severity)
+                    elif reachable<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
+                if response=='specular' and active and reachable<-1e-8:
                     add('DIRECT_RECEIVER_BACKFACE','lights','明确法线背向光源，直接镜面受光不成立。',incidence_severity)
                 if response=='specular' and active and incident>1e-8:
-                    reflected=[2*incident*n-v for n,v in zip(normal,l['vector'])]
+                    reflected=[2*incident*n-v for n,v in zip(normal,effect_vector)]
                     ideal=_unit(reflected)
                     mirror_alignment=ideal[2] if ideal is not None else None
+            transport=transport_details(e,facts) if active else []
+            rgb_transfer=relative_rgb_transfer(e)
             illumination[r['id']].append({'source':l['id'],'role':l['role'],'kind':response,
                                          'temperature':l.get('temperature'),'color_hex':l.get('color_hex'),
                                          'strength':l.get('strength'),'effect_strength':e.get('strength'),
                                          'coverage':e.get('coverage'),'direct':e.get('direct'),
                                          'angular_size_deg':l.get('angular_size_deg'),'path':deepcopy(e.get('path',[])),
-                                         'vector':deepcopy(l['vector']),'vector_source':l['vector_source'],'incidence_cosine':incident,
+                                         'vector':deepcopy(effect_vector),'vector_source':effect_vector_source,'incidence_cosine':incident,
+                                         **({'angular_reach_cosine':reachable} if reachable is not None and l.get('angular_size_deg') is not None else {}),
+                                         **({'point_distance_m':point_distance,'cosine_inverse_square':point_factor(incident,point_distance)} if point_distance is not None and e.get('direct') is True else {}),
+                                         **({'ray_points_m':deepcopy(e['ray_points_m'])} if 'ray_points_m' in e else {}),
+                                         **({'transport':transport} if transport else {}),
+                                         **({'relative_rgb_transfer':rgb_transfer} if rgb_transfer is not None else {}),
+                                         **({'pattern_source':e['pattern_source']} if 'pattern_source' in e else {}),
+                                         **beam,
                                          'ideal_mirror_camera_alignment':mirror_alignment,
                                          'active':active,'scope':'geometric_incidence_not_rendered_intensity'})
             if active and response=='transmission' and surface.get('transmission')=='opaque':
@@ -1001,14 +1042,18 @@ def resolve_scene(facts,decisions,selections):
         l=lightmap[s['light']]
         normal=coords[s['receiver']]['surface'].get('normal')
         tangent=None
-        if normal is not None and l['vector'] is not None and l.get('strength')!=0 and s.get('coverage')!=0:
-            ray=[-x for x in l['vector']];d=_dot(ray,normal)
+        shadow_vector,_,_=source_direction(l,s['blocker'],facts)
+        if normal is not None and shadow_vector is not None and l.get('strength')!=0 and s.get('coverage')!=0:
+            ray=[-x for x in shadow_vector];d=_dot(ray,normal)
             projected=[v-d*n for v,n in zip(ray,normal)]
             tangent=_unit(projected) if math.hypot(*projected)>1e-8 else None
-        shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,'active':l.get('strength')!=0 and s.get('coverage')!=0,
-                        'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
-        if l['vector'] is None and l.get('strength')!=0 and s.get('coverage')!=0:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
-    precision=resolve_precision(facts,decisions,coords,palette,links,a)
+        row={**deepcopy(s),'light_vector':deepcopy(shadow_vector),'plane_tangent_hint':tangent,'active':l.get('strength')!=0 and s.get('coverage')!=0,
+             'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'}
+        if row['active']:row.update(shadow_gap(row,facts,{'regions':coords,'links':links}))
+        shadows.append(row)
+        if shadow_vector is None and l['role']!='ambient' and l.get('strength')!=0 and s.get('coverage')!=0:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
+    precision=resolve_precision(facts,decisions,coords,palette,links,a,illumination)
+    enrich_material_relations(facts,illumination,precision,{'regions':coords,'links':links})
     for i,row in enumerate(precision['composition']):
         if (row['kind']=='frames' and 'frame-within' in selected
                 and row.get('geometry',{}).get('target_box_coverage')==0):
@@ -1036,10 +1081,12 @@ def resolve_scene(facts,decisions,selections):
     for rid,f in precision['focus'].items():
         # Existing numeric sharpness target, or an explicitly authored sharp
         # region, can be inconsistent with the author's own circle threshold.
-        sharp=focus_targets[rid]['value']=='sharp' or f.get('sharpness',0)>=.8
+        sharp=focus_targets[rid]['value']=='sharp' or f.get('sharpness',0)>=.8 or f.get('edge_transition')==0
         if sharp and f['within_circle_target'] is False:
-            field='focus_detail' if 'sharpness' in f and f.get('sharpness',0)>=.8 and regions[rid].get('focus')!='sharp' else 'focus'
+            field='focus_detail' if (f.get('sharpness',0)>=.8 or f.get('edge_transition')==0) and regions[rid].get('focus')!='sharp' else 'focus'
             add('FOCUS_TARGET_NOTE','regions.'+rid+'.'+field,'设计清晰目标与薄透镜近似弥散存在差异；核对局部焦面、景深或媒介表达。','warning')
+        elif sharp and pc.get('diffraction_airy_diameter_mm') is not None and 'circle_mm' in facts.optics and 'view_id' not in regions[rid].get('space',{}) and pc['diffraction_airy_diameter_mm']>facts.optics['circle_mm']:
+            add('DIFFRACTION_LIMIT_NOTE','regions.'+rid+'.focus','理想单色圆孔衍射直径超过作者弥散容许值；与几何失焦分开核对。','warning')
         elif sharp:
             # Even when a generic circle threshold passes, the author may ask
             # to preserve a finer texture. Compare only known image-plane

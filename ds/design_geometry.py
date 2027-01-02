@@ -34,6 +34,14 @@ def guides(identities, anchor):
         elif identity in ('rhythm','break-rhythm'):role_path=['existing_repeat','visual_emphasis']
         elif identity in ('negative-space','asymmetric','corner-balance','open-close','count-white'):role_path=['primary_visual_mass','existing_or_empty_support_region']
         elif identity=='figure-ground':role_path=['primary_outline','existing_background_region']
+        elif identity in ('axial-symmetry','rotational-symmetry'):role_path=['common_domain_center','corresponding_authored_anchors']
+        elif identity=='concentric':role_path=['common_center','nested_existing_boundaries']
+        elif identity=='spiral':role_path=['existing_turning_route','declared_center']
+        elif identity=='cross-path':role_path=['existing_crossing_routes','intersection_read_region']
+        elif identity=='outward-radial':role_path=['common_origin','separate_outgoing_routes']
+        elif identity=='register-bands':role_path=['existing_bands','local_read_groups']
+        elif identity=='tessellation':role_path=['declared_domain','existing_closed_tile_boundaries']
+        elif identity=='recursive-similarity':role_path=['existing_parent_layout','similar_nested_layout']
         else:role_path=['primary_anchor','existing_visual_relation']
         out.append({'technique':identity,'scope':'design_guide_not_measured_scene','main_anchor':list(anchor) if anchor is not None else None,
                     'vertical_guides':list(vertical),'horizontal_guides':list(horizontal),'line_segments':lines,'role_path':role_path})
@@ -48,11 +56,14 @@ def light_vector(azimuth:float,elevation:float) -> list[float]:
 
 def visual_weights(priority):
     """Relative visual weighting targets, not pixel areas or predicted saliency."""
+    if priority in {'polycentric','distributed'}:return {}
     return dict(zip(('primary','support','quiet'),{'dominant':(.68,.22,.10),'balanced':(.58,.30,.12),'environment':(.52,.32,.16)}[priority]))
 
 
 def color_weights(relationship):
     """Area intent for primary/support/accent; no new colors or color measurement."""
+    # A four-role hue geometry does not prescribe area distribution.
+    if relationship=='tetradic':return {}
     weights={'achromatic':(.65,.30,.05),'analogous':(.60,.30,.10),'complementary':(.65,.25,.10),
              'split-complement':(.62,.27,.11),'triadic':(.58,.30,.12),'tone-on-tone':(.70,.24,.06),
              'accent':(.70,.23,.07),'warm-cool':(.62,.28,.10),'neutral':(.72,.23,.05),'simultaneous':(.64,.28,.08),'value-bands':(.62,.28,.10)}

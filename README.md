@@ -4,6 +4,8 @@ DS 是离线、模型无关的联合视觉设计工具。创作者明确选择�
 
 Python 3.14.x，零运行时第三方依赖。
 
+0.25 目录包含 207 种独立作用域技法，覆盖十维。高级关系事实详见 [布局与感知](docs/perception-contract.md)、[精细关系协议（含镜头与焦域）](docs/precision-contract.md)、[色彩](docs/advanced-color.md)、[光影与质感](docs/advanced-light-surface.md)、[成像与运动](docs/advanced-finish-motion.md)。
+
 ## 使用
 
 ```bash

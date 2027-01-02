@@ -55,6 +55,8 @@
 
 `anchor` 为 [x,y]，`primary_box` 为 [left,top,width,height]，全部归一化。已有框原样保留，不裁切或重缩放。所有相机角度独立，俯仰正值向上；主光方位 0° 正面，±90° 侧面，180° 背面。等效焦距表达视觉视角而非实测设备。彩度 0–1，contrast_ev 为亮暗差的设计意图。
 
+主次优先级增加明确的 `polycentric`（多中心并重）、`distributed`（全域均重）目标，不改变已有 dominant/balanced/environment。多个视觉重点仍沿用唯一 primary 作为首读身份；不自动指定唯一优势，也不为新模式补一套固定角色比例。多中心与全域的技术回执需有具体作用域证据，单独声明优先级仍是作者目标而非机制证明。局部组优先级不覆盖全幅锁。象征尺度依据明确权重、已有可见尺寸和非透视目标或同距事实判断，不重新缩放作者实体。
+
 ## 输出与重放
 
 报告 `kind=aesthetic_decisions`，协议版本 3；`options` 恰有一个有效或条件设计（无效为空）。设计中 `author_brief` 完整保留原始作者输入，不回注推导的载体、默认画幅或设计结果。十维 `decisions` 是同一状态的稀疏视图；作用域选择与机制证据在 `technique_receipts` 中定位。统一 `relations` 返回可由已声明事实支持的几何和精细关系。未知值不等于否定或实际测量不合格。
@@ -63,7 +65,7 @@
 
 ## 统一视觉关系（relations）
 
-所有 ID 为创作者指定的抽象视觉区域/光源标识，不解析其名称。以下五项均为可选；有区域时明确一个 primary。区域已知轴向距离时，与 near/mid/far 的先后次序不能矛盾。可参考 `examples/visual-relations.json`。
+所有 ID 为创作者指定的抽象视觉区域/光源标识，不解析其名称。 新增轮廓、感知分组、接触与空间接地关系详见 [感知组织与接地契约](perception-contract.md)。以下五项均为可选；有区域时明确一个 primary。区域已知轴向距离时，与 near/mid/far 的先后次序不能矛盾。可参考 `examples/visual-relations.json`。
 
 | 字段 | 作用 |
 |---|---|
