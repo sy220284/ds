@@ -11,6 +11,7 @@ import re
 import colorsys
 import math
 from .decision_catalog import BY_ID
+from .composition_evidence import directed_path_witness
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
 
 from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, space_evidence, equivalent_focal)
@@ -179,8 +180,8 @@ def _inspect(value,facts):
         if 'focus' in r and not _choice(r['focus'],{'sharp','soft'}):add('INVALID_RELATION',p+'.focus','选择 sharp 或 soft。')
         if 'color' in r and fields(r['color'],COLOR_FIELDS,p+'.color'):
             c=r['color']
-            if not isinstance(c.get('hex'),str) or not HEX.fullmatch(c['hex']):add('INVALID_TARGET_COLOR',p+'.color.hex','须为 #RRGGBB 设计色。')
-            if not _choice(c.get('role'),COLOR_ROLES):add('INVALID_COLOR_ROLE',p+'.color.role','请选择 dominant、support、accent。')
+            if 'hex' in c and (not isinstance(c['hex'],str) or not HEX.fullmatch(c['hex'])):add('INVALID_TARGET_COLOR',p+'.color.hex','须为 #RRGGBB 设计色。')
+            if 'role' in c and not _choice(c['role'],COLOR_ROLES):add('INVALID_COLOR_ROLE',p+'.color.role','请选择 dominant、support、accent。')
             if 'area' in c:
                 if not number(c['area']) or not 0<=c['area']<=1:add('INVALID_COLOR_AREA',p+'.color.area','目标色块面积须在0至1。')
                 elif r.get('parent') is None or _id(r.get('parent')):
@@ -371,7 +372,8 @@ def _role_distributions(facts,peers,weights,areas,priority,relationship):
         hierarchy={'weight_targets':visual_weights(priority) if priority is not None else {},
                    'weight_scope':'design_priority_not_measured_saliency' if priority is not None else 'unbound'}
     color=({'weight_targets':areas,'weight_scope':'author_frame_area_targets_not_measured'}
-           if areas else {'weight_targets':color_weights(relationship) if relationship is not None else {},
+           if areas or any(r.get('parent') is None and 'area' in r.get('color',{}) for r in facts.regions.values())
+           else {'weight_targets':color_weights(relationship) if relationship is not None else {},
                           'weight_scope':'design_distribution_not_measured_area' if relationship is not None else 'unbound'})
     return hierarchy,color
 
@@ -453,7 +455,84 @@ def _local_focus_targets(facts,coords,order,focus_decision):
     return {rid:targets[rid] for rid in regions}
 
 
-def fit_primary(facts,comp,locked):
+def side_light_azimuth(facts,source,default,frame):
+    """Choose a mirror of the selected side-light, never a new light or angle."""
+    light=facts.lights.get(source,{})
+    key=frame or source is not None and source==facts.key_id
+    azimuth=light.get('azimuth_deg',facts.constraints.get('key_azimuth_deg') if key else None)
+    if azimuth is not None:
+        # Both mirrors describe side-light. Other author angles keep their
+        # existing expression advisory; author locks are never rewritten.
+        return -default if equal(math.remainder((azimuth%360)+default,360),0) else default
+    elevation=light.get('elevation_deg',facts.constraints.get('key_elevation_deg') if key else None)
+    if elevation is None:return default
+    normals=[facts.normals[e['region']] for e in light.get('effects',())
+             if e.get('direct') is True and e['kind']=='diffuse' and not e.get('path') and effect_active(light,e)]
+    if not normals or any(n is None for n in normals):return default
+    def faces_all(angle):
+        direction=light_vector(angle,elevation)
+        return all(_dot(n,direction)>1e-8 for n in normals)
+    return -default if not faces_all(default) and faces_all(-default) else default
+
+
+def _bound_path_ends(facts,selections,primary):
+    """Actual path endpoints directed at this primary, in the selected scope."""
+    frame=set();local={}
+    for row in selections:
+        kind,ids=row['scope']['kind'],row['scope']['ids']
+        if row['id'] not in {'leading-lines','s-curve','c-curve'}:continue
+        if kind=='frame':frame.add(row['id'])
+        if kind=='link':
+            for i in ids:local.setdefault(i,set()).add(row['id'])
+    ends=[]
+    for i,link in enumerate(facts.links):
+        tag=link.get('technique')
+        methods=frame|local.get(i,set())
+        if tag is not None:methods.intersection_update((tag,))
+        points=link.get('points')
+        if (link['kind']=='leads-to' and link['to']==primary and points and points[0]!=points[-1]
+                and link.get('coverage',1)>0 and any(directed_path_witness(k,points) for k in methods)):
+            ends.append((i,points[-1]))
+    return ends
+
+
+def color_target_active(palette,rid):
+    """Declared final target color with no explicit zero area; not a pixel measurement."""
+    return rid in palette and palette[rid].get('area')!=0
+
+
+def _bind_separation_cues(links,regions,palette,focus_targets,illumination):
+    """Bind local design cues to an authored pair, never assume pixel adjacency."""
+    rim_sources={rid:{e['source'] for e in effects if e['kind']=='rim' and e['active']}
+                 for rid,effects in illumination.items()}
+    for link in links:
+        if link['kind']!='separates':continue
+        a,b=link['from'],link['to'];channels=[]
+        delta=None
+        if a in palette and b in palette:
+            ca,cb=palette[a],palette[b]
+            delta=round(ca['target_relative_luminance']-cb['target_relative_luminance'],5)
+            link['target_luminance_difference']=abs(delta)
+            if color_target_active(palette,a) and color_target_active(palette,b):
+                if delta:channels.append('value')
+                if any(ca[k]!=cb[k] for k in ('target_hue_deg','target_saturation')):
+                    channels.append('chromatic')
+        if {focus_targets[a]['value'],focus_targets[b]['value']}=={'sharp','soft'}:
+            channels.append('focus')
+        local=[regions[rid].get('finish',{}).get('local_contrast') for rid in (a,b)]
+        stronger=None if None in local or local[0]==local[1] else a if local[0]>local[1] else b
+        if stronger is not None:channels.append('local_contrast')
+        # A source ID labels a lamp, not the appearance of its rim. Only
+        # one-sided rim targets establish a difference without photometry.
+        rim={rid:sorted(rim_sources[rid]) for rid,peer in ((a,b),(b,a))
+             if rim_sources[rid] and not rim_sources[peer]}
+        if rim:channels.append('rim')
+        link['separation_cues']={'from_minus_to_target_luminance':delta,'channels':channels,
+                                 'stronger_local_contrast_region':stronger,'differential_rim_sources':rim,
+                                 'scope':'design_targets_not_measured_boundary'}
+
+
+def fit_primary(facts,comp,locked,selections):
     """Adjust planned scale only, never modify an existing or author-locked box."""
     p=next((x for x in facts.regions.values() if x['role']=='primary'),{})
     if comp.get('primary_box') is not None:return None
@@ -561,34 +640,52 @@ def fit_primary(facts,comp,locked):
     if bounded and not lock_a:
         if not lock_x and not left<=x<=right:x=left+x*(right-left)
         if not top<=y<=bottom:y=top+y*(bottom-top)
-    preferred_h=h*(bottom-top) if bounded else h
-    preferred_cap=.95*physical_cap
-    if chosen is not None and sr is not None and not lock_a and not lock_h:
-        # When both scale and anchor can move, first try the selected skeleton
-        # with enough room for the declared descendants and a margin; move its
-        # anchor only when this preference is geometrically infeasible.
-        inner_left=max(left,.025);inner_right=min(right,.975)
-        anchor_cap=2*min(x-inner_left,inner_right-x)*aspect/sr
-        anchor_need=need
-        if bounds:
-            anchor_need=max(anchor_need,2*max(abs(bounds[0]-x),abs(bounds[2]-x))*aspect/sr)
-        if anchor_cap>0 and anchor_need<=min(anchor_cap,physical_cap):
-            preferred_cap=min(preferred_cap,anchor_cap);need=anchor_need
-    if not lock_h and physical_cap>0:
-        h=min(max(min(preferred_h,preferred_cap),need),physical_cap)
-    w=h*sr/aspect if sr is not None else 0
-    if not lock_a and 0<=w<=1+1e-9 and 0<h<=1+1e-9:
-        mx=.025 if not lock_h and w<=.95+1e-9 else 0
-        my=.025 if not lock_h and h<=.95+1e-9 else 0
-        xlo,xhi=left+w/2,right-w/2;ylo,yhi=top+h/2,bottom-h/2
-        if bounds:
-            l,t,r,b=bounds
-            if sr is not None:xlo=max(xlo,r-w/2);xhi=min(xhi,l+w/2)
-            ylo=max(ylo,b-h/2);yhi=min(yhi,t+h/2)
-        if max(xlo,w/2+mx)<=min(xhi,1-w/2-mx):xlo=max(xlo,w/2+mx);xhi=min(xhi,1-w/2-mx)
-        if max(ylo,h/2+my)<=min(yhi,1-h/2-my):ylo=max(ylo,h/2+my);yhi=min(yhi,1-h/2-my)
-        if not lock_x and xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
-        if ylo<=yhi+1e-9:y=min(max(y,ylo),yhi)
+    def fit_side(x,y,h,need):
+        """Apply the same feasible scale, margins and child bounds to either side."""
+        preferred_h=h*(bottom-top) if bounded else h
+        preferred_cap=.95*physical_cap
+        if chosen is not None and sr is not None and not lock_a and not lock_h:
+            # When both scale and anchor can move, first try the selected skeleton
+            # with enough room for the declared descendants and a margin; move its
+            # anchor only when this preference is geometrically infeasible.
+            inner_left=max(left,.025);inner_right=min(right,.975)
+            anchor_cap=2*min(x-inner_left,inner_right-x)*aspect/sr
+            anchor_need=need
+            if bounds:
+                anchor_need=max(anchor_need,2*max(abs(bounds[0]-x),abs(bounds[2]-x))*aspect/sr)
+            if anchor_cap>0 and anchor_need<=min(anchor_cap,physical_cap):
+                preferred_cap=min(preferred_cap,anchor_cap);need=anchor_need
+        if not lock_h and physical_cap>0:
+            h=min(max(min(preferred_h,preferred_cap),need),physical_cap)
+        w=h*sr/aspect if sr is not None else 0
+        if not lock_a and 0<=w<=1+1e-9 and 0<h<=1+1e-9:
+            mx=.025 if not lock_h and w<=.95+1e-9 else 0
+            my=.025 if not lock_h and h<=.95+1e-9 else 0
+            xlo,xhi=left+w/2,right-w/2;ylo,yhi=top+h/2,bottom-h/2
+            if bounds:
+                l,t,r,b=bounds
+                if sr is not None:xlo=max(xlo,r-w/2);xhi=min(xhi,l+w/2)
+                ylo=max(ylo,b-h/2);yhi=min(yhi,t+h/2)
+            if max(xlo,w/2+mx)<=min(xhi,1-w/2-mx):xlo=max(xlo,w/2+mx);xhi=min(xhi,1-w/2-mx)
+            if max(ylo,h/2+my)<=min(yhi,1-h/2-my):ylo=max(ylo,h/2+my);yhi=min(yhi,1-h/2-my)
+            if not lock_x and xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
+            if ylo<=yhi+1e-9:y=min(max(y,ylo),yhi)
+        return x,y,h
+    default=fit_side(x,y,h,need)
+    if (p and not lock_a and side not in {'left','right','balanced'} and sr is not None
+            and chosen in {'thirds','golden-ratio','five-grid'}):
+        ends=_bound_path_ends(facts,selections,p['id'])
+        if ends:
+            mirror=fit_side(left+right-x,y,h,need)
+            def receives(candidate):
+                cx,cy,height=candidate;width=height*sr/aspect
+                b=[cx-width/2,cy-height/2,width,height]
+                return all(_contains(b,pt) for _,pt in ends)
+            ordinary,mirrored=receives(default),receives(mirror)
+            if ordinary!=mirrored:
+                if mirrored:default=mirror
+                comp['anchor_basis']={'kind':'authored_path_endpoints','links':[i for i,_ in ends]}
+    x,y,h=default
     if h>0 and number(h):comp['visible_height']=h
     if not lock_a:comp['anchor']=[x,y]
     return None
@@ -616,7 +713,7 @@ def resolve_scene(facts,decisions,selections):
         if 'anchor' not in author_constraints:comp['anchor']=_center(box)
         if 'visible_height' not in author_constraints:comp['visible_height']=box[3]
     comp['frame_techniques']=sorted(methods)
-    conflict=fit_primary(facts,comp,author_constraints)
+    conflict=fit_primary(facts,comp,author_constraints,selections)
     if conflict:add('SHAPE_OUT_OF_FRAME','geometry',conflict)
     comp.pop('frame_techniques')
     h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
@@ -737,22 +834,26 @@ def resolve_scene(facts,decisions,selections):
     areas={};palette={};detail_areas={}
     for rid,r in regions.items():
         if 'color' not in r:continue
-        c=r['color'];rgb=[int(c['hex'][i:i+2],16) for i in (1,3,5)]
-        linear=[(v/255)/12.92 if v/255<=.04045 else ((v/255+.055)/1.055)**2.4 for v in rgb]
-        hue,sat,val=colorsys.rgb_to_hsv(*(x/255 for x in rgb))
-        palette[rid]={**deepcopy(c),'target_relative_luminance':round(sum(x*y for x,y in zip(linear,(.2126,.7152,.0722))),5),
-                      'target_hue_deg':round(hue*360,3) if sat>0 else None,'target_saturation':round(sat,5),'target_value':round(val,5),
-                      'area_scope':'within_parent' if r.get('parent') is not None else 'frame'}
+        c=r['color']
         if 'area' in c:
             parent=r.get('parent')
-            target=areas if parent is None else detail_areas.setdefault(parent,{})
-            target[c['role']]=round(target.get(c['role'],0)+c['area'],10)
+            if 'role' in c:
+                target=areas if parent is None else detail_areas.setdefault(parent,{})
+                target[c['role']]=round(target.get(c['role'],0)+c['area'],10)
             b=coords[rid]['box'];pb=coords[parent]['box'] if parent is not None else None
             if b is not None:
                 capacity=b[2]*b[3]
                 if pb is not None:capacity=(b[2]/pb[2])*(b[3]/pb[3])
                 if (parent is None or pb is not None) and c['area']>capacity+1e-9:
                     add('REGION_COLOR_AREA_NOTE','regions','色块面积目标超过此区域框上限；核对面积口径，保留明确作者目标。','warning')
+        # Palette metrics describe final targets, never intrinsic or illuminating color.
+        if 'hex' not in c:continue
+        rgb=[int(c['hex'][i:i+2],16) for i in (1,3,5)]
+        linear=[(v/255)/12.92 if v/255<=.04045 else ((v/255+.055)/1.055)**2.4 for v in rgb]
+        hue,sat,val=colorsys.rgb_to_hsv(*(x/255 for x in rgb))
+        palette[rid]={**deepcopy(c),'target_relative_luminance':round(sum(x*y for x,y in zip(linear,(.2126,.7152,.0722))),5),
+                      'target_hue_deg':round(hue*360,3) if sat>0 else None,'target_saturation':round(sat,5),'target_value':round(val,5),
+                      'area_scope':'within_parent' if r.get('parent') is not None else 'frame'}
         local_mode=next((local['targets']['mode'] for local in color.get('local_targets',[])
                          if 'mode' in local['targets'] and local['scope']['kind'] in {'region','regions'}
                          and rid in local['scope']['ids']),color.get('mode'))
@@ -792,8 +893,6 @@ def resolve_scene(facts,decisions,selections):
         if 'points' in l and tc is not None and k=='leads-to' and not _contains(tc,l['points'][-1]):
             add('PATH_ENDPOINT_NOTE',f'links.{i}',f'动线 {f} → {t} 的终点未落到目标框；可保留间接阅读路径。','warning')
         l['anchor_route']=[coords[f]['anchor'],coords[t]['anchor']]
-        if k=='separates' and f in palette and t in palette:
-            l['target_luminance_difference']=round(abs(palette[f]['target_relative_luminance']-palette[t]['target_relative_luminance']),5)
         links.append(l)
     silhouettes=[s['scope'] for s in selections if s['id']=='silhouette']
     def silhouette_receiver(rid):
@@ -858,6 +957,7 @@ def resolve_scene(facts,decisions,selections):
                 elif silhouette_receiver(r['id']):
                     add('SILHOUETTE_LOCAL_FILL_NOTE','lights','剪影存在局部补光或环境亮度目标；核对暗形是否仍可辨。','warning')
         lights.append(l);lightmap[l['id']]=l
+    _bind_separation_cues(links,regions,palette,focus_targets,illumination)
     shadows=[]
     for s in facts.shadows:
         l=lightmap[s['light']]

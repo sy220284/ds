@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0 (evidence-bound joint visual planning)
+
+- Resolve only evidence-supported equivalent creative freedoms for explicitly selected composition and lighting techniques; author locks, existing regions and ambiguous or unavailable evidence remain authoritative.
+- Bind separation, contrast focus and silhouette to their actual regional relationships and declared cue channels; local appearance targets are not measured pixel contrast.
+- Accept independent sparse color facts and open author objective metadata without inferring content, missing final colors or roles. Make the coordinated example fully scoped.
+- External study preflight identifies a frozen technique and scope separately from whole-plan validity; keep parameter ablation, version comparison and independent image preference distinct.
+- Preserve protocol v3, three commands, 124 techniques, ten dimensions and zero runtime dependencies. Regenerate reports from the original author brief; no real-image quality gain is asserted by this release.
+
 ## 0.22.0 (canonical visual facts and scoped aesthetic responsibilities)
 
 - Replace protocol v2 with one source-preserving, replayable v3 design flow. Separate explicit author facts, scoped technique targets and derived geometry/optical relations. Keep unselected dimensions unknown; the only general default is 9:16. No template execution, scoring or content defaults.

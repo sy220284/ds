@@ -135,6 +135,7 @@ def _frozen_projection(manifest):
     return {'briefs':[{**{k:b[k] for k in ('id','category','brief','aspect_ratio')},
                        'content_equivalent':b.get('content_equivalent'),
                        'baseline_design':b.get('baseline_design'),'ds_design':b.get('ds_design'),
+                       **({'study_target':b['study_target']} if 'study_target' in b else {}),
                        'samples':[{k:s.get(k) for k in ('arm','rep','prompt','requested')}
                                   for s in b['samples']]} for b in manifest['briefs']]}
 
@@ -194,6 +195,27 @@ def _ds_replay_status(report,aspect_ratio):
     return status if a*y==b*x else 'frame_mismatch'
 
 
+def _design_target(brief):
+    """Replay before trusting receipts. Binding proves a design target, never causation."""
+    report=brief.get('ds_design')
+    replay=_ds_replay_status(report,brief['aspect_ratio'])
+    result={'ds_replay_status':replay}
+    if 'study_target' not in brief:return result
+    target=brief['study_target']
+    if not isinstance(target,dict) or set(target)!={'id','scope'}:
+        binding='invalid_selector'
+    elif replay not in ('valid','conditional'):
+        binding='replay_unavailable_or_invalid'
+    else:
+        # Compare exact canonical JSON selectors: e.g. link 0 is not false.
+        selector=json.dumps(target,sort_keys=True,allow_nan=False)
+        receipts=report['options'][0]['technique_receipts']
+        binding=next((r['status'] for r in receipts if json.dumps(
+            {'id':r['id'],'scope':r['scope']},sort_keys=True)==selector),
+            'not_selected_in_scope')
+    return {**result,'study_target':target,'study_target_binding':binding}
+
+
 def _invalid_constant(value):
     raise ValueError('invalid JSON constant: '+value)
 
@@ -224,7 +246,7 @@ def inspect_manifest(path):
                 raise ValueError('invalid sample metadata: '+b['id'])
         if {(s['arm'],s['rep']) for s in b['samples']}!={(a,n) for a in ('baseline','ds') for n in (1,2)} or len(b['samples'])!=4:
             raise ValueError('missing or extra preregistered slots: '+b['id'])
-        ds_replay_status=_ds_replay_status(b.get('ds_design'),b['aspect_ratio'])
+        design_target=_design_target(b)
         for s in b['samples']:
             k=(b['id'],s['arm'],s['rep'])
             if k in seen:raise ValueError('duplicate or invalid sample '+str(k))
@@ -236,9 +258,9 @@ def inspect_manifest(path):
                      requested=s.get('requested','unknown'),actual=s.get('actual','unknown'),
                      retries=s.get('retries','unknown'),receipt_matches=_receipt_matches(s),
                      manifest_sha256=_sha(manifest_raw),
-                     ds_replay_status=ds_replay_status,
+                     **design_target,
                      content_reviewed=(b.get('content_equivalent') is True and
-                         _known(b.get('baseline_design')) and ds_replay_status in ('valid','conditional')))
+                         _known(b.get('baseline_design')) and design_target['ds_replay_status'] in ('valid','conditional')))
             if s['status']=='generated':
                 p=(path.parent/s['path']).resolve()
                 if not p.is_relative_to(path.parent.resolve()):raise ValueError('sample escaped manifest directory')
@@ -400,11 +422,27 @@ def review_views(path,prefix,max_edge=320):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('manifests',nargs='+',type=pathlib.Path)
-    p.add_argument('--out',required=True,type=pathlib.Path)
+    mode=p.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--out',type=pathlib.Path)
+    mode.add_argument('--check-targets',action='store_true',help='inspect frozen scoped design targets without images or output files')
     p.add_argument('--review-views',action='store_true',help='optional separate color/grayscale thumbnails for human review')
     args=p.parse_args()
     try:
-        result=prepare_blind(args.manifests,args.out,previews=args.review_views)
+        if args.check_targets:
+            if args.review_views:p.error('--review-views requires --out')
+            results=[]
+            for path in args.manifests:
+                frozen=json.loads(path.read_bytes(),parse_constant=_invalid_constant)
+                if not isinstance(frozen,dict) or not isinstance(frozen.get('briefs'),list) or not frozen['briefs']:
+                    raise ValueError('expected frozen briefs')
+                for b in frozen['briefs']:
+                    if not isinstance(b,dict) or not isinstance(b.get('aspect_ratio'),str) or not isinstance(b.get('id'),str):
+                        raise ValueError('expected frozen brief id and aspect ratio')
+                    ratio_error(1,1,b['aspect_ratio'])
+                    results.append({'brief_id':b['id'],**_design_target(b)})
+            result={'scope':'design_binding_only','briefs':results}
+        else:
+            result=prepare_blind(args.manifests,args.out,previews=args.review_views)
     except (ValueError,OSError) as exc:
         p.error(str(exc))
     print(json.dumps(result,ensure_ascii=False,allow_nan=False))

@@ -12,6 +12,18 @@ def _turns(points):
         if scale and abs(cross)>1e-10*scale:yield 1 if cross>0 else -1
 
 
+def directed_path_witness(identity,points):
+    """Single-route geometric evidence; not a proof of endpoint placement."""
+    if identity=='leading-lines':
+        return len(points)>=2 and points[0]!=points[-1]
+    if identity=='s-curve':
+        return set(_turns(points))=={-1,1}
+    if identity=='c-curve':
+        turns=list(_turns(points))
+        return len(turns)>=2 and len(set(turns))==1 and points[0]!=points[-1]
+    return False
+
+
 def _triangle(anchors):
     points=list(dict.fromkeys(tuple(p) for p in anchors.values() if p is not None))
     return len(points)>=3 and any(any(_turns([points[0],points[1],p])) for p in points[2:])
@@ -82,5 +94,5 @@ def composition_evidence(identity, scope, graph):
         targets=[rid for rid in ids if coords[rid]['role']=='primary' or kind in {'region','regions','link'}]
         return any(_radial(paths,anchors,rid,coords) for rid in targets)
     if identity in {'closed-loop','loop'}:return _loop(paths)
-    if identity in {'s-curve','s_curve'}:return any(set(_turns(l.get('points',[])))=={-1,1} for l in paths)
+    if identity in {'s-curve','s_curve'}:return any(directed_path_witness('s-curve',l.get('points',[])) for l in paths)
     return None
