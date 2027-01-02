@@ -5,12 +5,11 @@ No detection, crop, resampling, model scoring or aesthetic prediction.
 import argparse
 import hashlib
 from pathlib import Path
-import io
 import json
 import math
 import re
 from functools import lru_cache
-from pilot_review import geometry_observation, canvas_observation, _srgb_display
+from pilot_review import geometry_observation, canvas_observation, _srgb_display, _verified_image
 from PIL import Image
 
 MAX_PIXELS=20_000_000
@@ -25,7 +24,7 @@ def _check_grid(im):
 
 
 def _mask_bytes(raw):
-    with Image.open(io.BytesIO(raw)) as im:
+    with _verified_image(raw) as (im,_):
         _check_grid(im)
         if im.format!='PNG' or im.mode not in ('1','L') or 'transparency' in im.info:
             raise ValueError('mask must be an opaque binary PNG in 1 or L mode')
@@ -91,7 +90,7 @@ def _mask_metrics(size,target,observed,protected=None):
 
 
 def _rgb_bytes(raw):
-    with Image.open(io.BytesIO(raw)) as im:
+    with _verified_image(raw) as (im,cicp):
         _check_grid(im)
         if im.format not in ('PNG','JPEG') or im.mode!='RGB' or 'transparency' in im.info:
             raise ValueError('supply opaque 8-bit RGB PNG or JPEG')
@@ -99,7 +98,7 @@ def _rgb_bytes(raw):
             if raw[24]!=8:
                 raise ValueError('supply opaque 8-bit RGB PNG or JPEG')
         im.load()
-        converted,encoding=_srgb_display(im,im.info)
+        converted,encoding=_srgb_display(im,im.info,cicp)
         return im.size,converted.tobytes(),encoding
 
 

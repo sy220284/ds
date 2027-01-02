@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 (scope and evidence correctness)
+
+- Use shared, addressed visual relationships and comparison context, separating selected group targets from actual evidence. Preserve local author locks, intentional local color/gray exceptions, scene depth and clear-focus inheritance, and real linked composition without inventing a frame.
+- Calculate path angles and intersections in physical canvas coordinates, distinguish spatial depth from optical focus, bind focal angle, texture gradient, transmission, reflection and motion to their real effective facts. Unknown or deliberately contrasting mechanisms remain conditional or advisory.
+- Make external confirmatory evidence reject repeated briefs and identical generation requests while preserving descriptive results. Verify native PNG integrity, color interpretation and both raw and anonymous displayed raster identities; use exact study tolerances and typed frozen inputs.
+- Reduce protected-region occlusion work to intersecting rectangle candidates. Fix catalog identity/filter semantics and remove unreachable evidence branches. Keep v3, three commands, ten axes, 124 techniques and zero core dependencies. Regenerate prior decisions from their author briefs; no claim of improved actual image aesthetics without controlled image experiments.
+
 ## 0.23.0 (evidence-bound joint visual planning)
 
 - Resolve only evidence-supported equivalent creative freedoms for explicitly selected composition and lighting techniques; author locks, existing regions and ambiguous or unavailable evidence remain authoritative.

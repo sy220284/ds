@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 from .. import __version__
-from ..decision_catalog import AXES, catalog
+from ..decision_catalog import AXES, BY_ID, catalog
 from ..visual_relations import relation_catalog
 from ..visual_precision import AXIS_CONTROLS
 from ..decision_engine import design, validate, validate_report, input_contract, issue
@@ -71,7 +71,7 @@ def main(argv=None):
             out=relation_catalog();out['decision_inputs']=input_contract();code=0
         elif args.command=='catalog':
             rows=catalog(args.axis,args.identity,args.query)
-            if args.identity and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2
+            if args.identity is not None and args.identity not in BY_ID:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2
             else:
                 axes={row['axis'] for row in rows}
                 out={'kind':'aesthetic_catalog','techniques':rows,'count':len(rows),

@@ -108,11 +108,30 @@ def _valid(v,s):
             ('factor' not in p or _unit_num(p['factor'])) for p in v)
     return False
 
-def effect_active(light,effect):
-    """Explicit zero contribution is inactive; missing strength remains unknown."""
-    return (light.get('strength',1)!=0 and effect.get('strength',1)!=0 and
-            effect.get('coverage',1)!=0 and
-            all(hop.get('factor',1)!=0 for hop in effect.get('path',[])))
+def surface_supports(surface,carrier):
+    """Same compatible material facts for carrier inference and scoped evidence."""
+    if carrier=='texture_surface':
+        return surface.get('texture') is True or 'texture_period_mm' in surface or 'texture_angle_deg' in surface
+    field,choices={
+        'reflective_surface':('reflectance',{'mirror','glossy','mixed'}),
+        'diffuse_surface':('reflectance',{'matte','mixed'}),
+        'translucent_surface':('transmission',{'translucent','transparent'}),
+    }[carrier]
+    return surface.get(field) in choices
+
+
+def effect_active(light,effect,regions):
+    """Explicit zero contribution is inactive, including a material's transfer coefficient."""
+    if light.get('strength')==0 or effect.get('strength')==0 or effect.get('coverage')==0:
+        return False
+    carriers=[hop['region'] for hop in effect.get('path',[]) if hop['interaction']=='transmission']
+    if effect['kind']=='transmission':carriers.append(effect['region'])
+    return (all(hop.get('factor')!=0 for hop in effect.get('path',[])) and
+            all(regions[rid].get('surface',{}).get('transmission_factor')!=0 for rid in carriers))
+
+
+def occlusion_active(link):
+    return link['kind']=='occludes' and link.get('coverage')!=0
 
 
 def inspect_precision(facts):
@@ -146,12 +165,13 @@ def inspect_precision(facts):
             path=f'lights.{i}.effects.{j}'
             valid=check(e,'light.effect',path,embedded=True)
             if valid and 'path' in e:
-                for k,hop in enumerate(e['path']):
-                    region=regions.get(hop['region'])
-                    if region is None:add('UNKNOWN_LIGHT_PATH_REGION',path+f'.path.{k}','传递路径必须引用已有区域。')
-                    elif (effect_active(l,e) and hop['interaction']=='transmission' and
-                          region.get('surface',{}).get('transmission')=='opaque'):
-                        add('OPAQUE_TRANSMISSION_CONFLICT',path+f'.path.{k}','明示不透光载体不能承担透射路径。')
+                missing=[k for k,hop in enumerate(e['path']) if hop['region'] not in regions]
+                for k in missing:add('UNKNOWN_LIGHT_PATH_REGION',path+f'.path.{k}','传递路径必须引用已有区域。')
+                if not missing and effect_active(l,e,regions):
+                    for k,hop in enumerate(e['path']):
+                        if (hop['interaction']=='transmission' and
+                            regions[hop['region']].get('surface',{}).get('transmission')=='opaque'):
+                            add('OPAQUE_TRANSMISSION_CONFLICT',path+f'.path.{k}','明示不透光载体不能承担透射路径。')
                 if e.get('direct') is True:add('INDIRECT_PATH_CONFLICT',path,'经反射/透射/散射的路径不是未经介质的直接光。')
     for i,s in enumerate(facts.shadows):check(s,'shadow',f'shadows.{i}',embedded=True)
     if any(x['severity']=='error' for x in issues):return issues
@@ -160,8 +180,8 @@ def inspect_precision(facts):
     opt=facts.optics
     for rid,r in regions.items():
         surf=r.get('surface',{})
-        if surf.get('texture') is False and 'texture_period_mm' in surf:
-            add('TEXTURE_FACT_CONFLICT','regions.'+rid+'.surface','明确否定纹理与已声明的纹理周期互斥。')
+        if surf.get('texture') is False and surface_supports(surf,'texture_surface'):
+            add('TEXTURE_FACT_CONFLICT','regions.'+rid+'.surface','明确否定纹理与已声明的纹理周期或方向互斥。')
         sp=r.get('space',{})
         if 'position_m' in sp and 'distance_m' in sp and not math.isclose(sp['distance_m'],sp['position_m'][2],rel_tol=1e-8):
             add('POSITION_DISTANCE_CONFLICT','regions.'+rid+'.space','轴向距离和明确三维位置的 z 坐标冲突。')
@@ -196,7 +216,7 @@ def inspect_precision(facts):
         if a>b:add('LAYER_DISTANCE_CONFLICT','regions.'+ra+'.space',
                    f'已声明前层 {ra} 的轴向距离远于后层 {rb}。')
     for i,l in enumerate(facts.links):
-        if l['kind']!='occludes':continue
+        if not occlusion_active(l):continue
         a,b=(facts.axis_distances[q] for q in (l['from'],l['to']))
         if a is not None and b is not None and a>b:
             add('OCCLUSION_DISTANCE_CONFLICT',f'links.{i}','明确远于接收区的轴向位置不能遮挡近层。')
@@ -243,19 +263,60 @@ def _path_metrics(points,aspect):
 def _displacement(path):
     return [path[-1][i]-path[0][i] for i in range(2)]
 
-def _blur(path,interval,duration,camera_path,camera_interval):
-    # Camera and subject must share a time base. Nonlinear paths are retained,
-    # the approximation integrates only the explicitly sampled start interval.
-    if not path or interval is None or duration is None or duration>interval:return None
-    if camera_path and camera_interval!=interval:return None
-    def sample(points,t):
-        j=min(int(t*(len(points)-1)),len(points)-2);a=t*(len(points)-1)-j
-        return [(1-a)*points[j][i]+a*points[j+1][i] for i in range(2)]
-    t=duration/interval
-    end=sample(path,t);delta=[end[i]-path[0][i] for i in range(2)]
-    if camera_path:
-        end=sample(camera_path,t);delta=[delta[i]-end[i]+camera_path[0][i] for i in range(2)]
-    return [round(x,10) for x in delta] if vector(delta,2) else None
+def _paired_tracks(path,other,end,*,complete=True):
+    """Sample both piecewise-linear displacement curves at all known knots."""
+    def offsets(points,t):
+        n=len(points)-1;x=t*n;j=min(int(x),n-1);a=x-j
+        return [(1-a)*(points[j][i]-points[0][i])+a*(points[j+1][i]-points[0][i]) for i in range(2)]
+    times={0.,end}
+    if complete:
+        for points in (path,other):
+            times.update(i/(len(points)-1) for i in range(1,len(points)-1) if i/(len(points)-1)<end)
+    times=sorted(times)
+    first=[offsets(path,t) for t in times];second=[offsets(other,t) for t in times]
+    if not all(vector(p,2) for track in (first,second) for p in track):return None
+    # Scale-relative cancellation of corresponding offsets, never an absolute
+    # movement threshold. A nonzero authored offset against zero remains real.
+    relative=[[0. if math.isclose(a,b,rel_tol=1e-15) else a-b for a,b in zip(p,q)]
+              for p,q in zip(first,second)]
+    return (first,second,relative) if all(vector(p,2) for p in relative) else None
+
+
+def exposure_tracks(motion,exposure,*,known_part=False,complete=True):
+    path=motion.get('path');interval=motion.get('interval_s');duration=exposure.get('duration_s')
+    camera=exposure.get('camera_path')
+    if not path or interval is None or duration is None:return None
+    if camera and exposure.get('interval_s')!=interval:return None
+    if duration>interval and not known_part:return None
+    return _paired_tracks(path,camera or [[0,0],[0,0]],min(duration,interval)/interval,complete=complete)
+
+
+def track_length(track,aspect):
+    length=sum(math.hypot(b[0]-a[0],(b[1]-a[1])/aspect) for a,b in zip(track,track[1:]))
+    return length if number(length) else None
+
+
+def track_moves(track):
+    return any(p!=track[0] for p in track[1:])
+
+
+def parallax_tracks(first,second,exposure):
+    """Compare two synchronized authored depth paths as the observer moves."""
+    interval=exposure.get('interval_s');camera=exposure.get('camera_path')
+    if not camera or interval is None or first.get('interval_s')!=interval or second.get('interval_s')!=interval:
+        return False
+    if not first.get('path') or not second.get('path'):return False
+    duration=exposure.get('duration_s',interval)
+    if duration>interval:return False
+    end=duration/interval
+    observer=_paired_tracks(camera,[[0,0],[0,0]],end)
+    pair=_paired_tracks(first['path'],second['path'],end)
+    return observer is not None and pair is not None and track_moves(observer[0]) and track_moves(pair[2])
+
+
+def _blur(motion,exposure):
+    tracks=exposure_tracks(motion,exposure,complete=False)
+    return [(round(x,10) or x) for x in tracks[2][-1]] if tracks is not None else None
 
 # Each space method refers to its own visible mechanism, rather than treating
 # "deep" as sufficient evidence of seven different spatial decisions.
@@ -337,15 +398,17 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect):
         fd=focusplanes[idx] if idx is not None else opt.get('focus_m') if not focusplanes else focusplanes[0] if len(focusplanes)==1 else None
         # A tilted plane changes the local intersection; never use global
         # distance as if a tilted plane were an ordinary frontoparallel focus.
-        tilted=decisions['focus'].get('focus')=='tilted-plane' or 'focus_plane_normal' in opt
-        normal=opt.get('focus_plane_normal');position=s.get('position_m');plane_known=False
-        if normal and position and fd is not None and normal[2]!=0:
-            # N·(position - plane point [0,0,fd]) = 0; obtain local axial depth.
-            candidate=_finite_calc(lambda:fd-(normal[0]/normal[2])*position[0]-(normal[1]/normal[2])*position[1])
+        normal=opt.get('focus_plane_normal');position=s.get('position_m')
+        tilted=(bool(normal and any(normal[:2])) or
+                normal is None and decisions['focus'].get('focus')=='tilted-plane')
+        if tilted:
+            # N·(position - plane point [0,0,fd]) = 0. A vertical plane
+            # or missing spatial position has no known local axial intersection.
+            candidate=(_finite_calc(lambda:fd-(normal[0]/normal[2])*position[0]-(normal[1]/normal[2])*position[1])
+                       if normal and position and fd is not None and normal[2]!=0 else None)
             fd=candidate if candidate is not None and candidate>0 else None
-            plane_known=fd is not None
         blur=None
-        if physical and od is not None and fd is not None and 'f_number' in opt and (not tilted or plane_known):
+        if physical and od is not None and fd is not None and 'f_number' in opt:
             # |c| = f²/N * |D-S| / (D*(S-f)); all distances in mm.
             if od>focal/1000 and fd>focal/1000:
                 blur=_finite_calc(lambda:(focal/opt['f_number'])*((focal/1000)/(fd-focal/1000))*abs(1-fd/od))
@@ -371,7 +434,7 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect):
         mot=r.get('motion',{});path=mot.get('path')
         motion[rid]={**deepcopy(mot),'displacement':_displacement(path) if path else None,
                      **_path_metrics(path,aspect),
-                     'relative_blur_vector':_blur(path,mot.get('interval_s'),exp.get('duration_s'),exp.get('camera_path'),exp.get('interval_s')),
+                     'relative_blur_vector':_blur(mot,exp),
                      'scope':'projected_path_approximation_not_rendered_motion'}
     composition=[]
     geometry=measure_links(regions,coords,links,aspect)

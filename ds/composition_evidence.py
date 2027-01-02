@@ -1,15 +1,18 @@
 """Evidence requirements for composition mechanisms beyond generic carriers."""
 from collections import defaultdict, deque
 import math
+from .design_geometry import physical_direction
 
 
 def _turns(points):
     # Repeated waypoints carry no geometric turn; keep original path elsewhere.
     points=[p for i,p in enumerate(points) if i==0 or p!=points[i-1]]
     for a,b,c in zip(points,points[1:],points[2:]):
-        x,y=b[0]-a[0],b[1]-a[1];u,v=c[0]-b[0],c[1]-b[1]
-        cross=x*v-y*u;scale=math.hypot(x,y)*math.hypot(u,v)
-        if scale and abs(cross)>1e-10*scale:yield 1 if cross>0 else -1
+        # The turn sign and relative angular test use unit directions, so
+        # uniformly tiny finite coordinates are not mistaken for collinearity.
+        x,y=physical_direction(a,b,1);u,v=physical_direction(b,c,1)
+        cross=x*v-y*u
+        if abs(cross)>1e-10:yield 1 if cross>0 else -1
 
 
 def directed_path_witness(identity,points):
@@ -69,30 +72,15 @@ def _loop(links):
     return visited<len(degree)
 
 
-def composition_evidence(identity, scope, graph):
-    """Specific composition evidence from the resolved graph, restricted to scope.
-
-    True confirms geometry; False means no confirming observations; None
-    means this function does not implement the selected mechanism.
-    """
-    kind=scope['kind'];ids=set(scope['ids'])
-    coords=graph['regions'];links=graph['links']
-    if kind=='link':
-        links=[l for i,l in enumerate(links) if i in ids]
-        ids={rid for l in links for rid in (l['from'],l['to'])}
-    elif kind in {'region','regions'}:
-        links=[l for l in links if l['from'] in ids and l['to'] in ids]
-    else:
-        ids=set(coords)
+def composition_evidence(identity, kind, coords, links):
+    """Use the already-addressed facts, shared with the other mechanisms."""
     anchors={rid:row['anchor'] if row.get('anchor_source')=='author' else None
-             for rid,row in coords.items() if rid in ids}
-    paths=[l for l in links if l['kind']=='leads-to' and
-           ('technique' not in l or l['technique']==identity or
-            {'s_curve':'s-curve','loop':'closed-loop','triangle':'triangular'}.get(identity)==l['technique'])]
-    if identity in {'triangular','triangle'}:return _triangle(anchors)
+             for rid,row in coords.items()}
+    paths=[l for l in links if l['kind']=='leads-to' and l.get('coverage')!=0]
+    if identity=='triangular':return _triangle(anchors)
     if identity=='radial':
-        targets=[rid for rid in ids if coords[rid]['role']=='primary' or kind in {'region','regions','link'}]
+        targets=[rid for rid in coords if coords[rid]['role']=='primary' or kind in {'region','regions','link'}]
         return any(_radial(paths,anchors,rid,coords) for rid in targets)
-    if identity in {'closed-loop','loop'}:return _loop(paths)
-    if identity in {'s-curve','s_curve'}:return any(directed_path_witness('s-curve',l.get('points',[])) for l in paths)
+    if identity=='closed-loop':return _loop(paths)
+    if identity=='s-curve':return any(directed_path_witness('s-curve',l.get('points',[])) for l in paths)
     return None

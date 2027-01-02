@@ -80,9 +80,25 @@ def ratio(v: Any) -> bool:
                 and math.isfinite(float(m.group(1))/float(m.group(2))) and float(m.group(1))/float(m.group(2))>0)
 
 
-def horizontal_bearing(light):
-    x,_,z=light
-    return abs(math.degrees(math.atan2(x,z))) if math.hypot(x,z)>1e-8 else None
+def physical_direction(a,b,aspect):
+    """Unit direction in canvas physical proportions, for distinct points."""
+    dx,dy=b[0]-a[0],b[1]-a[1]
+    scale=max(abs(dx),abs(dy))
+    x,y=dx/scale,dy/scale
+    if aspect<1:x*=aspect
+    else:y/=aspect
+    norm=math.hypot(x,y)
+    return x/norm,y/norm
+
+
+def interior_point(a,b,p):
+    """Interior segment witness with a scale-relative collinearity test."""
+    u=[b[0]-a[0],b[1]-a[1]]
+    i=0 if abs(u[0])>=abs(u[1]) else 1
+    if not min(a[i],b[i])<p[i]<max(a[i],b[i]):return False
+    t=(p[i]-a[i])/u[i]
+    j=1-i
+    return abs((p[j]-a[j])/abs(u[i])-t*(u[j]/abs(u[i])))<=1e-8
 
 
 def equal(a: Any,b: Any) -> bool:
