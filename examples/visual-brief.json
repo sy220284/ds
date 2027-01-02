@@ -1,7 +1,6 @@
 {
-  "available": {
-    "curved_path": true,
-    "multiple_materials": true,
-    "motion": true
-  }
+  "techniques": [
+    "low-key",
+    "film-grain"
+  ]
 }

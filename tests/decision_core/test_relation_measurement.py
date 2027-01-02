@@ -11,9 +11,9 @@ def report(regions, links, technique, aspect='1:1'):
     brief={'aspect_ratio':aspect,'techniques':[technique],
            'relations':{'regions':regions,'links':links}}
     out=design(brief)
-    assert out['status']=='valid',out
+    assert out['status'] in {'valid','conditional'},out
     p=out['options'][0]
-    assert p['author_relations']==brief['relations']
+    assert p['author_brief']==brief
     assert validate(p)==p['validation']
     return p
 

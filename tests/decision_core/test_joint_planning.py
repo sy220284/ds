@@ -107,7 +107,7 @@ class JointPlanning(unittest.TestCase):
         req={'constraints':{'anchor':[.4,.2]}}
         r=option(req)
         self.assertEqual(r['decisions']['composition']['anchor'],[.4,.2])
-        self.assertLessEqual(r['decisions']['composition']['visible_height'],.4+1e-9)
+        self.assertIsNone(r['decisions']['composition'].get('visible_height'))
         self.assertIsNone(r['decisions']['composition']['primary_box'])
         req['constraints']['visible_height']=.8
         self.assertEqual(design(req)['status'],'invalid')
@@ -131,7 +131,9 @@ class JointPlanning(unittest.TestCase):
         self.assertLess(d['key_vector'][2],0)
         req={'techniques':['volume-light'],'available':{'scattering_medium':True},
              'constraints':{'key_azimuth_deg':0,'key_elevation_deg':20}}
-        self.assertEqual(design(req)['status'],'valid')
+        q=option(req);self.assertEqual(q['validation']['status'],'conditional')
+        self.assertEqual(q['decisions']['lighting']['key_azimuth_deg'],0)
+        self.assertEqual(q['decisions']['lighting']['key_elevation_deg'],20)
 
     def test_color_and_overlap_use_local_groups_without_area_underflow(self):
         req={'techniques':['muted-accent'],'relations':{'regions':[

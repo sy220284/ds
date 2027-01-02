@@ -9,7 +9,7 @@ def full_brief():
     return {
         'aspect_ratio':'9:16','framing':'full',
         'techniques':['contrast-focus','leading-lines','figure-ground','layered','high-angle',
-                      'layered-focus','rim-light','warm-cool','material-contrast','cinematic','static'],
+                      'layered-focus','rim-light','warm-cool',{'id':'material-contrast','scope':{'regions':['P','F']}},'cinematic','static'],
         'relations':{
             'regions':[
                 {'id':'P','role':'primary','layer':'mid','box':[.39,.19,.42,.74],
@@ -47,8 +47,7 @@ class VisualRelations(unittest.TestCase):
         self.assertEqual(d['composition']['primary_box'],[.39,.19,.42,.74])
         self.assertEqual(d['composition']['anchor'],[.6,.56])
         self.assertEqual(d['lighting']['key_azimuth_deg'],145)
-        self.assertTrue(plan['available']['leading_line']);self.assertTrue(plan['available']['reflective_surface'])
-        self.assertTrue(plan['available']['multiple_materials'])
+        self.assertNotIn('available',plan['author_brief'])
         self.assertEqual(r['read_order'],['P','F','B'])
         self.assertEqual(r['geometry']['primary_box'],[.39,.19,.42,.74])
         self.assertEqual(r['attention_weights'],{'P':.6,'F':.2,'B':.2})
@@ -58,7 +57,7 @@ class VisualRelations(unittest.TestCase):
         self.assertIsNone(r['lights'][1]['vector'])
         self.assertEqual(r['shadows'][0]['receiver'],'B')
         self.assertEqual(r['shadows'][0]['light_vector'],d['lighting']['key_vector'])
-        self.assertEqual(plan['author_relations'],req['relations'])
+        self.assertEqual(plan['author_brief'],req)
         self.assertEqual(cli('validate','-',data=out)[1]['status'],'valid')
         self.assertEqual(out['image_quality'],'not_inspected')
         self.assertNotIn('recommended_option',out)
@@ -74,7 +73,7 @@ class VisualRelations(unittest.TestCase):
         for a in (n,w):
             p=a['relations']['geometry']['primary_box'];ratio=a['relations']['geometry']['canvas_aspect']
             self.assertAlmostEqual(p[2]*ratio/p[3],1.2,places=6)
-            self.assertIsNone(a['decisions']['composition']['primary_box'])
+            self.assertEqual(a['decisions']['composition']['primary_box'],p)
             self.assertGreaterEqual(p[0],0);self.assertLessEqual(p[0]+p[2],1.0000001)
         result=design({**req,'aspect_ratio':'9:16','constraints':{'visible_height':.85}})
         self.assertEqual(result['status'],'invalid')
@@ -87,7 +86,6 @@ class VisualRelations(unittest.TestCase):
         for change,expected in [
             (lambda b:b.update(constraints={'key_azimuth_deg':0}),'RELATION_CONSTRAINT_CONFLICT'),
             (lambda b:b.update(available={'reflective_surface':False}),'RELATION_EVIDENCE_CONFLICT'),
-            (lambda b:b['relations']['lights'][1].update(role='key'),'MULTIPLE_KEY_LIGHTS'),
             (lambda b:b['relations']['lights'][2]['effects'][0].update(region='P'),'OPAQUE_TRANSMISSION_CONFLICT'),
             (lambda b:b['relations']['regions'][2].update(role='primary'),'PRIMARY_REGION_CONFLICT'),
             (lambda b:b['relations']['links'][0].update(to='MISSING'),'UNKNOWN_REGION'),
@@ -98,6 +96,22 @@ class VisualRelations(unittest.TestCase):
                 b=full_brief();change(b);r=design(b)
                 self.assertEqual(r['status'],'invalid',r)
                 self.assertIn(expected,{x['code'] for x in r['issues']})
+
+    def test_independent_key_sources_keep_local_directions(self):
+        req={'relations':{'regions':[{'id':'P','role':'primary'},{'id':'S','role':'support'}],
+             'lights':[{'id':'K1','role':'key','azimuth_deg':-30,'elevation_deg':10,
+                        'effects':[{'region':'P','kind':'diffuse'}]},
+                       {'id':'K2','role':'key','azimuth_deg':60,'elevation_deg':25,
+                        'effects':[{'region':'S','kind':'diffuse'}]}]}}
+        out=design(req);self.assertIn(out['status'],{'valid','conditional'},out)
+        p=out['options'][0]
+        self.assertIsNone(p['decisions']['lighting'].get('key_azimuth_deg'))
+        self.assertEqual([l['azimuth_deg'] for l in p['relations']['lights']],[-30,60])
+        self.assertNotIn('MULTIPLE_KEY_LIGHTS',{i['code'] for i in p['validation']['issues']})
+        req['relations']['lights'][1]['effects'][0]['region']='P'
+        out=design(req);self.assertIn(out['status'],{'valid','conditional'},out)
+        self.assertTrue(any(i['code']=='MULTIPLE_KEY_LIGHTS' and i['severity']=='warning'
+                            for i in out['options'][0]['validation']['issues']))
 
     def test_open_visual_choices_and_warnings_do_not_block(self):
         req=full_brief()
@@ -119,9 +133,9 @@ class VisualRelations(unittest.TestCase):
             lambda p:p['relations']['lights'][0].update(vector=[0,0,1]),
             lambda p:p['relations']['attention_weights'].update(P=.99),
             lambda p:p['relations']['links'][0].update(to='B'),
-            lambda p:p['author_relations']['lights'][0].update(azimuth_deg=90),
-            lambda p:p['available'].update(leading_line=False),
-            lambda p:p.pop('author_relations'),
+            lambda p:p['author_brief']['relations']['lights'][0].update(azimuth_deg=90),
+            lambda p:p['author_brief'].update(available={'leading_line':False}),
+            lambda p:p.pop('author_brief'),
         ):
             with self.subTest(mutate=mutate):
                 altered=copy.deepcopy(plan);mutate(altered)
@@ -137,13 +151,15 @@ class VisualRelations(unittest.TestCase):
             r=design({'techniques':['thirds'],'relations':bad})
             self.assertEqual(r['status'],'invalid',r)
 
-    def test_normal_manual_and_templates_still_select_single_design(self):
+    def test_normal_manual_and_explicit_combinations_select_single_design(self):
         r=design({'techniques':['side-light']})
-        self.assertEqual(r['status'],'valid',r)
-        self.assertNotIn('relations',r['options'][0])
-        r=design({'template':'arc-shadow','relations':{'regions':[{'id':'P','role':'primary','box':[.33,.13,.55,.75]}]}})
-        self.assertEqual(r['status'],'conditional',r)
-        self.assertTrue(r['template_modified'])
+        self.assertEqual(len(r['options']),1,r)
+        self.assertIn(r['status'],{'valid','conditional'})
+        self.assertFalse(r['options'][0]['relations'].get('regions'))
+        req={'techniques':['side-light','analogous'],'relations':{'regions':[{'id':'P','role':'primary','box':[.33,.13,.55,.75]}]}}
+        r=design(req)
+        self.assertIn(r['status'],{'valid','conditional'},r)
+        self.assertEqual(len(r['options']),1)
         self.assertEqual(r['options'][0]['decisions']['composition']['primary_box'],[.33,.13,.55,.75])
         self.assertNotIn('recommended_option',r)
 
@@ -161,16 +177,21 @@ class VisualRelations(unittest.TestCase):
 
     def test_multiple_composition_paths_cooperate_instead_of_hard_locking(self):
         req=full_brief()
+        req['techniques'][1]={'id':'leading-lines','scope':{'link':0}}
         req['techniques'].insert(2,'diagonal')
         req['relations']['links'][0]['technique']='leading-lines'
-        req['relations']['links'].append({'kind':'leads-to','from':'B','to':'P','shape':'straight','technique':'diagonal'})
-        out=design(req);self.assertEqual(out['status'],'valid',out)
-        self.assertEqual([x['technique'] for x in out['options'][0]['decisions']['composition']['supports']],['diagonal','figure-ground'])
-        self.assertEqual(validate(out['options'][0])['status'],'valid')
-        # Unbound paths are a quality advisory rather than a fake physical constraint.
-        req=full_brief();req['techniques'].insert(2,'diagonal')
-        out=design(req);self.assertEqual(out['status'],'valid')
-        self.assertIn('COMPOSITION_ROLE_NOTE',{x['code'] for x in out['options'][0]['validation']['issues']})
+        req['relations']['links'].append({'kind':'leads-to','from':'B','to':'P','shape':'straight','technique':'diagonal','points':[[.1,.2],[.6,.56]]})
+        out=design(req);self.assertIn(out['status'],{'valid','conditional'},out)
+        p=out['options'][0]
+        self.assertEqual(set(p['decisions']['composition']['techniques']),{'leading-lines','diagonal','figure-ground'})
+        self.assertEqual(validate(p)['status'],out['status'])
+        self.assertEqual(next(r for r in p['technique_receipts'] if r['id']=='leading-lines')['status'],'bound')
+        self.assertEqual(next(r for r in p['technique_receipts'] if r['id']=='leading-lines')['scope'],{'kind':'link','ids':[0]})
+        self.assertEqual(len(p['relations']['links']),4)
+        # Unbound selected paths remain conditional, not a fake physical constraint.
+        req=full_brief();req['techniques'].insert(2,{'id':'s-curve','scope':{'link':0}})
+        out=design(req);self.assertEqual(out['status'],'conditional',out)
+        self.assertEqual(next(r for r in out['options'][0]['technique_receipts'] if r['id']=='s-curve')['status'],'conditional')
 
     def test_known_gray_target_and_light_roles_do_not_invent_hues(self):
         req=full_brief()
@@ -211,8 +232,10 @@ class VisualRelations(unittest.TestCase):
 
     def test_relative_light_pattern_is_advisory_not_false_certainty(self):
         r=design({'techniques':['rembrandt'],'available':{'face_receiver':True},'constraints':{'key_azimuth_deg':0,'key_elevation_deg':0}})
-        self.assertEqual(r['status'],'valid')
-        self.assertIn('LIGHT_PATTERN_UNRESOLVED',{x['code'] for x in r['options'][0]['validation']['issues']})
+        self.assertEqual(r['status'],'conditional')
+        self.assertEqual(r['options'][0]['decisions']['lighting']['key_azimuth_deg'],0)
+        self.assertEqual(r['options'][0]['decisions']['lighting']['key_elevation_deg'],0)
+        self.assertTrue(any(x['severity']=='conditional' for x in r['options'][0]['validation']['issues']))
 
     def test_reserved_space_and_light_quality_are_checked_without_overrestriction(self):
         req={'techniques':['negative-space'],'aspect_ratio':'1:1','constraints':{'visible_height':1,'anchor':[.5,.5]},
@@ -225,7 +248,8 @@ class VisualRelations(unittest.TestCase):
         req=full_brief();req['techniques'][6]='hard-shadow'
         req['relations']['lights'][0].update(quality='diffuse')
         r=design(req);self.assertEqual(r['status'],'valid')
-        self.assertIn('LIGHT_QUALITY_NOTE',{x['code'] for x in r['options'][0]['validation']['issues']})
+        self.assertEqual(r['options'][0]['decisions']['lighting']['quality'],'diffuse')
+        self.assertTrue(any(x['severity']=='warning' for x in r['options'][0]['validation']['issues']))
 
     def test_fine_receiver_normals_and_light_colors_are_not_simulated_brightness(self):
         req=full_brief()

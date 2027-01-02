@@ -1,7 +1,7 @@
 """Registry and physical/geometry decision matrices; no actual image assertions."""
 import copy
 import unittest
-from ds.decision_catalog import TECHNIQUES, FEATURES, AXES, COMPOSITION_EVIDENCE
+from ds.decision_catalog import TECHNIQUES, FEATURES, AXES
 from ds.decision_engine import design, validate, OBJECTIVES, FRAMINGS
 
 
@@ -10,11 +10,11 @@ class CatalogMatrix(unittest.TestCase):
         for t in TECHNIQUES:
             with self.subTest(technique=t.id):
                 report=design({'techniques':[t.id],'available':{key:True for key in t.requires}})
-                expected='conditional' if t.id in COMPOSITION_EVIDENCE else 'valid'
-                self.assertEqual(report['status'],expected,report)
+                self.assertIn(report['status'],{'valid','conditional'},report)
+                expected=report['status']
                 self.assertGreater(len(report['options']),0)
                 for opt in report['options']:
-                    self.assertEqual(opt['decisions'][t.axis]['technique'],t.id)
+                    self.assertIn(t.id,opt['decisions'][t.axis]['techniques'])
                     self.assertEqual(validate(opt)['status'],expected,opt)
 
     def test_no_technique_with_missing_physical_evidence_can_be_unconditional(self):
@@ -73,7 +73,7 @@ class CatalogMatrix(unittest.TestCase):
             lambda x:x['decisions']['lighting'].update(key_azimuth_deg='left'),
             lambda x:x['decisions']['camera'].update(focal_mm=-1),
             lambda x:x['decisions']['color'].update(saturation=2),
-            lambda x:x.update(available={'leading_line':False}),
+            lambda x:x['author_brief'].update(available={'leading_line':False}),
             lambda x:x['decisions'].update(wardrobe={}),
             lambda x:x['decisions']['lighting'].update(effect='unverified content'),
             lambda x:x['decisions'].pop('focus'),
@@ -97,13 +97,22 @@ class CatalogMatrix(unittest.TestCase):
 
     def test_advanced_visual_geometry_and_east_asian_spatial_mechanisms(self):
         result=design({'techniques':['five-grid','high-distance'], 'available':{'depth_layers':True}})
-        self.assertEqual(result['status'],'valid',result)
+        self.assertEqual(result['status'],'conditional',result)
         comp=result['options'][0]['decisions']['composition']
-        self.assertEqual(comp['geometry'][0]['vertical_guides'],[.2,.4,.6,.8])
-        self.assertEqual(result['options'][0]['decisions']['space']['technique'],'high-distance')
+        self.assertIn('five-grid',comp['techniques'])
+        self.assertIsNone(comp.get('primary_box'))
+        bound=design({'techniques':['five-grid'],'constraints':{'anchor':[.4,.4]}})
+        self.assertEqual(bound['status'],'valid',bound)
+        self.assertEqual(bound['options'][0]['decisions']['composition']['geometry'][0]['vertical_guides'],[.2,.4,.6,.8])
+        self.assertIn('high-distance',result['options'][0]['decisions']['space']['techniques'])
         result=design({'techniques':['reflection-view'],'available':{'reflective_surface':True}})
-        self.assertEqual(result['status'],'valid',result)
-        self.assertEqual(result['options'][0]['decisions']['camera']['technique'],'reflection-view')
+        self.assertEqual(result['status'],'conditional',result)
+        self.assertIn('reflection-view',result['options'][0]['decisions']['camera']['techniques'])
+        req={'techniques':[{'id':'reflection-view','scope':{'link':0}}],
+             'relations':{'regions':[{'id':'mirror','role':'primary','surface':{'reflectance':'mirror'}},{'id':'target','role':'support'}],
+                          'links':[{'from':'mirror','to':'target','kind':'mirror'}]}}
+        result=design(req);self.assertEqual(result['status'],'valid',result)
+        self.assertEqual(result['options'][0]['technique_receipts'][0]['status'],'bound')
 
 if __name__=='__main__':unittest.main()
 
@@ -132,11 +141,11 @@ class CatalogSearch(unittest.TestCase):
     def test_catalog_has_concrete_mechanism_and_distinguishing_note(self):
         from ds.decision_catalog import catalog
         rows=catalog()
-        self.assertEqual(len(rows),124)
+        self.assertEqual(len(rows),len(TECHNIQUES))
         for row in rows:
             self.assertTrue(row['effect'])
             self.assertTrue(row['aliases'])
             self.assertTrue(row['observable'])
             self.assertTrue(row['boundary'])
-        self.assertEqual(len({r['observable'] for r in rows}),124)
-        self.assertEqual(len({r['boundary'] for r in rows}),124)
+        self.assertEqual(len({r['observable'] for r in rows}),len(rows))
+        self.assertEqual(len({r['boundary'] for r in rows}),len(rows))

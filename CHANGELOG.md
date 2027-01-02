@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 (canonical visual facts and scoped aesthetic responsibilities)
+
+- Replace protocol v2 with one source-preserving, replayable v3 design flow. Separate explicit author facts, scoped technique targets and derived geometry/optical relations. Keep unselected dimensions unknown; the only general default is 9:16. No template execution, scoring or content defaults.
+- Make technique combination depend on actual visual responsibility and scope instead of exclusive axes. Preserve all proven visual mechanisms and allow genuinely independent light, color, material, motion and spatial goals.
+- Coordinate physical distance, light contribution, direction, focal planes, geometry and technical evidence without copying author facts into defaults; keep artistic deviations distinct from physical conflicts.
+- Upgrade independent image evidence to separate original-file and decoded-pixel identities, anonymous review artifacts, frozen execution records, overlap diagnostics and conservative brief-level inference. This release does not claim improved image aesthetics without fresh controlled review.
+- Continue to provide only catalog/design/validate and zero runtime third-party dependencies. Regenerate old reports from the original author brief.
+
 ## 0.21.0 (role-based visual design and evidence integrity)
 
 - Distinguish a key pattern from subtractive and reflected fill techniques; preserve author locks and independent local effects. Spatial methods expose their relevant explicit scale, layer, atmospheric, texture and route evidence, without ranking design choices.

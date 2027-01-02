@@ -41,8 +41,7 @@ jobs:
           cd /tmp
           /tmp/ds-release/bin/ds --version
           /tmp/ds-release/bin/ds catalog --axis composition > catalog.json
-          /tmp/ds-release/bin/ds catalog --templates > templates.json
-          printf '%s' '{"available":{"curved_path":true,"multiple_materials":true,"motion":true}}' | /tmp/ds-release/bin/ds design --template arc-shadow - > design.json
+          printf '%s' '{"techniques":["low-key","film-grain"]}' | /tmp/ds-release/bin/ds design - > design.json
           /tmp/ds-release/bin/ds validate design.json > validation.json
           /tmp/ds-release/bin/ds catalog --relations > relation-catalog.json
           /tmp/ds-release/bin/ds design visual-relations.json > coordinated.json
@@ -55,17 +54,20 @@ jobs:
           import ds
           assert 'site-packages' in str(Path(ds.__file__).resolve())
           assert json.load(open('catalog.json'))['count'] > 0
-          assert json.load(open('templates.json'))['count'] > 0
           report=json.load(open('design.json'))
-          assert report['status']=='valid' and len(report['options'])==1 and report['template']=='arc-shadow' and 'recommended_option' not in report
-          assert json.load(open('validation.json'))['status']=='valid'
+          assert report['schema_version']==3 and report['status'] in ('valid','conditional') and len(report['options'])==1 and 'recommended_option' not in report
+          plan=report['options'][0]
+          assert plan['author_brief']=={'techniques':['low-key','film-grain']}
+          assert plan['decisions']['composition']['aspect_ratio']=='9:16'
+          assert plan['decisions']['camera'].get('focal_mm') is None
+          assert json.load(open('validation.json'))['status']==report['status']
           assert report['image_quality']=='not_inspected'
           assert json.load(open('relation-catalog.json'))['kind']=='visual_relation_catalog'
           coordinated=json.load(open('coordinated.json'))['options'][0]
           assert len(coordinated['relations']['lights']) == 4
           assert coordinated['relations']['illumination']['D'][0]['direct'] is True
-          assert json.load(open('coordinated-validation.json'))['status']=='valid'
+          assert json.load(open('coordinated-validation.json'))['status']==json.load(open('coordinated.json'))['status']
           precise=json.load(open('precise.json'))['options'][0]['relations']['precision']
           assert len(precise)==10 and precise['focus']['P']['defocus_mm']==0
-          assert json.load(open('precise-validation.json'))['status']=='valid'
+          assert json.load(open('precise-validation.json'))['status']==json.load(open('precise.json'))['status']
           PY

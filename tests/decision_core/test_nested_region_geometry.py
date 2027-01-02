@@ -38,7 +38,7 @@ class NestedRegionGeometry(unittest.TestCase):
                 r = design(brief(geometry))
                 self.assertEqual(r['status'], 'valid', r)
                 self.assertEqual(cli('validate', '-', data=r)[1]['status'], 'valid')
-                self.assertEqual(r['options'][0]['author_relations'], brief(geometry)['relations'])
+                self.assertEqual(r['options'][0]['author_brief'], brief(geometry))
 
     def test_unlocked_primary_shape_fits_known_detail_anchor(self):
         req = brief({'anchor': [.93, .5]})
@@ -84,7 +84,7 @@ class NestedRegionGeometry(unittest.TestCase):
                 self.assertEqual(design(req)['status']=='valid',valid)
             point=[rng.uniform(.1,.9),rng.uniform(.1,.9)]
             for points,valid in (([point]*3,False),([point,[.5,.5]],True)):
-                req={'techniques':['thirds','leading-lines'],'relations':{
+                req={'techniques':['leading-lines'],'relations':{
                     'regions':[{'id':'p','role':'primary'},{'id':'a','role':'support'}],
                     'links':[{'from':'a','to':'p','kind':'leads-to','points':points}]}}
                 self.assertEqual(design(req)['status']=='valid',valid)
@@ -104,6 +104,13 @@ class NestedRegionGeometry(unittest.TestCase):
         self.assertLessEqual(box[0],.27+1e-9)
         self.assertEqual(opt['decisions']['composition']['anchor'][0],.5)
         self.assertEqual(cli('validate','-',data=r)[1]['status'],'valid')
+        # Technique preferences may move to fit known detail. An exact author
+        # center is different and cannot be moved.
+        req['constraints']={'anchor':[.5,.5]}
+        locked=design(req);self.assertEqual(locked['status'],'valid',locked)
+        q=locked['options'][0]
+        self.assertEqual(q['decisions']['composition']['anchor'],[.5,.5])
+        self.assertLessEqual(q['relations']['geometry']['primary_box'][0],.27+1e-9)
         req['constraints']={'visible_height':.6}
         self.assertEqual(design(req)['status'],'invalid')
 
@@ -130,6 +137,8 @@ class NestedRegionGeometry(unittest.TestCase):
         self.assertNotEqual(r['status'],'invalid',r)
         self.assertIn('PATH_GEOMETRY_UNSPECIFIED',{i['code'] for i in r['options'][0]['validation']['issues']})
         req['relations']['links'][0]['points']=[[.4,.4],[.6,.6],[.4,.4]]
+        self.assertEqual(design(req)['status'],'valid')
+        req['relations']['links'][0]['points']=[[.4,.4],[.6,.6],[.7,.3],[.4,.4]]
         self.assertEqual(design(req)['status'],'valid')
 
     def test_precision_of_explicit_anchor_is_not_rounded(self):

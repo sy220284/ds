@@ -6,13 +6,14 @@ and all regions and sources are declared by the author. No subject presets.
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass, field
 import re
 import colorsys
 import math
 from .decision_catalog import BY_ID
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
 
-from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, space_evidence)
+from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, space_evidence, equivalent_focal)
 
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
@@ -36,6 +37,66 @@ EFFECT_FIELDS={'region','kind','direct','coverage','strength'}|set(SCHEMA['light
 HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 
+
+@dataclass
+class SceneFacts:
+    """Validated, detached author facts; this is the sole input to resolution."""
+    constraints: dict = field(default_factory=dict)
+    available: dict = field(default_factory=dict)
+    issues: list = field(default_factory=list)
+    regions: dict = field(default_factory=dict)
+    links: list = field(default_factory=list)
+    lights: dict = field(default_factory=dict)
+    shadows: list = field(default_factory=list)
+    read_order: list = field(default_factory=list)
+    optics: dict = field(default_factory=dict)
+    tone: dict = field(default_factory=dict)
+    exposure: dict = field(default_factory=dict)
+    attention_mix: dict = field(default_factory=dict)
+    axis_distances: dict = field(default_factory=dict)
+    focus_planes: dict = field(default_factory=dict)
+    optical_distances: dict = field(default_factory=dict)
+    light_vectors: dict = field(default_factory=dict)
+    normals: dict = field(default_factory=dict)
+    key_id: str | None = None
+    equivalent_focal_mm: float | None = None
+    has_relations: bool = False
+    aspect_ratio: str = '9:16'
+    framing: str | None = None
+
+
+def bind_scene(brief: dict) -> SceneFacts:
+    """Bind validated top-level author parameters to one canonical scene.
+
+    The public compiler checks scalar types first; this boundary owns relation
+    structure and cross-source conflicts, independently from any technique.
+    """
+    facts=SceneFacts(constraints=deepcopy(brief.get('constraints',{})),
+                     available=deepcopy(brief.get('available',{})),
+                     has_relations='relations' in brief,
+                     aspect_ratio=brief.get('aspect_ratio','9:16'),
+                     framing=brief.get('framing'))
+    value=deepcopy(brief.get('relations',{}))
+    _inspect(value,facts)
+    if any(i['severity']=='error' for i in facts.issues):return facts
+    c=facts.constraints
+    if 'primary_box' in c:
+        expected={'anchor':_center(c['primary_box']), 'visible_height':c['primary_box'][3]}
+        for k,v in expected.items():
+            if k in c and not _same(c[k],v):
+                facts.issues.append(issue('GEOMETRY_CONFLICT','constraints.'+k,'明确主体框与作者锁定几何不一致。'))
+            c.setdefault(k,v)
+    if 'anchor' in c and 'visible_height' in c:
+        y=c['anchor'][1];h=c['visible_height']
+        if y-h/2 < -1e-9 or y+h/2 > 1+1e-9:
+            facts.issues.append(issue('FRAME_OUT_OF_BOUNDS','constraints','明确可见范围超出画幅。'))
+    return facts
+
+
+def _same(a,b):
+    return (len(a)==len(b) and all(equal(x,y) for x,y in zip(a,b))) if isinstance(a,list) and isinstance(b,list) else equal(a,b)
+
+
 def _choice(v, choices):
     return isinstance(v,str) and v in choices
 
@@ -52,7 +113,7 @@ def _unit(v):
     m=max(abs(x) for x in v)
     if m==0:return None
     scaled=[x/m for x in v];norm=math.sqrt(sum(x*x for x in scaled))
-    return [round(x/norm,10) for x in scaled]
+    return [x/norm for x in scaled]
 
 
 def _dot(a,b):
@@ -60,7 +121,7 @@ def _dot(a,b):
 
 
 def _center(b):
-    return [round(b[0]+b[2]/2,10),round(b[1]+b[3]/2,10)]
+    return [b[0]+b[2]/2,b[1]+b[3]/2]
 
 
 def _overlaps(a,b):
@@ -78,9 +139,9 @@ def _aspect(s):
     return float(a)/float(b)
 
 
-def inspect(value,author_constraints):
+def _inspect(value,facts):
     """Validate structure/ownership once and infer only directly witnessed carriers."""
-    issues=[];derived={};constraints={}
+    issues=facts.issues;derived={};constraints={};author_constraints=facts.constraints
     def add(code,path,msg,severity='error'):
         issues.append(issue(code,'relations.'+path,msg,severity))
     def fields(obj, allowed, path):
@@ -90,7 +151,7 @@ def inspect(value,author_constraints):
             add('UNKNOWN_RELATION_FIELD',path+'.'+str(k),'该字段不属于审美关系。')
         return True
     if not fields(value,ROOT_FIELDS,''):
-        return {},{},issues
+        return None
     def rows(key):
         val=value.get(key,[])
         if not isinstance(val,list):
@@ -176,7 +237,7 @@ def inspect(value,author_constraints):
     order=rows('read_order')
     for i,rid in enumerate(order):ref(rid,f'read_order.{i}')
     if all(_id(x) for x in order) and len(set(order))!=len(order):add('DUPLICATE_READ_REGION','read_order','阅读顺序不要重复登记同一区域，用回环连线表达回读。')
-    key_count=0;light_rows=rows('lights')
+    light_rows=rows('lights')
     for i,l in enumerate(light_rows):
         p=f'lights.{i}'
         if not fields(l,LIGHT_FIELDS,p):continue
@@ -184,8 +245,6 @@ def inspect(value,author_constraints):
         if not _id(lid) or lid in lights:add('INVALID_LIGHT_ID',p+'.id','光源须有唯一非空 ID。');continue
         lights[lid]=l
         if not _choice(l.get('role'),LIGHT_ROLES):add('INVALID_LIGHT_ROLE',p+'.role','请选择主光、补光、轮廓、环境或实景光角色。')
-        elif l['role']=='key':key_count+=1
-        if ('azimuth_deg' in l)!=('elevation_deg' in l):add('INCOMPLETE_LIGHT_DIRECTION',p,'方向明确时同时给出两个独立角度。')
         for k in ('azimuth_deg','elevation_deg','strength'):
             if k in l and (not number(l[k]) or (k=='strength' and l[k]<0)):add('INVALID_LIGHT_PARAMETER',p+'.'+k,'须为有限角度或非负相对强度。')
         if 'quality' in l and not _choice(l['quality'],QUALITIES):add('INVALID_LIGHT_PARAMETER',p+'.quality','请选择光质。')
@@ -205,9 +264,8 @@ def inspect(value,author_constraints):
                 add('INVALID_LIGHT_EFFECT',q+'.coverage','目标受光范围须在零至一。')
             if 'strength' in e and (not number(e['strength']) or e['strength']<0):
                 add('INVALID_LIGHT_EFFECT',q+'.strength','局部相对作用强度须为有限非负数。')
-    if key_count>1:add('MULTIPLE_KEY_LIGHTS','lights','只明确一个主光，其他光源指定独立角色。')
-    # A source without role=key is allowed; it complements the explicitly selected
-    # legacy primary-light design and does not invent a second actual emitter.
+
+    # A source without an active key is valid; no second emitter is inferred.
     shadows=rows('shadows')
     for i,s in enumerate(shadows):
         p=f'shadows.{i}'
@@ -215,19 +273,32 @@ def inspect(value,author_constraints):
         if not _id(s.get('light')) or s['light'] not in lights:add('UNKNOWN_LIGHT',p+'.light','投影须关联已有光源。')
         a=ref(s.get('blocker'),p+'.blocker');b=ref(s.get('receiver'),p+'.receiver')
         if a and b and s['blocker']==s['receiver']:add('SELF_RELATION',p,'遮挡物与投影接收区须分别指定。')
-    if any(x['severity']=='error' for x in issues):return {},{},issues
-    issues.extend(inspect_precision(value,regions))
-    if any(x['severity']=='error' for x in issues):return {},{},issues
+    if any(x['severity']=='error' for x in issues):return None
+    facts.regions=regions;facts.lights=lights;facts.links=links;facts.shadows=shadows;facts.read_order=order
+    for k in ROOT_EXTRA:setattr(facts,k,value.get(k,{}))
+    issues.extend(inspect_precision(facts))
+    if any(x['severity']=='error' for x in issues):return None
     # Only direct visual facts; no inference from ID names or missing data.
     if primary:
         r=primary[0]
-        if 'box' in r:constraints['primary_box']=deepcopy(r['box'])
-        elif 'anchor' in r:constraints['anchor']=deepcopy(r['anchor'])
-    for l in lights.values():
-        if l['role']=='key':
-            for k in ('azimuth_deg','elevation_deg','quality'):
-                if k in l:constraints[('key_'+k) if k.endswith('_deg') else k]=l[k]
-    if len({r['layer'] for r in regions.values() if 'layer' in r})>1:derived['depth_layers']=True
+        if 'box' in r:constraints['primary_box']=r['box']
+        if 'anchor' in r:constraints['anchor']=r['anchor']
+    active_keys=[l for l in lights.values() if l['role']=='key' and l.get('strength')!=0]
+    if len(active_keys)==1:
+        l=active_keys[0];facts.key_id=l['id']
+        for k in ('azimuth_deg','elevation_deg','quality'):
+            if k in l:constraints[('key_'+k) if k.endswith('_deg') else k]=l[k]
+    elif len(active_keys)>1:
+        receivers=set();overlap=False
+        for l in active_keys:
+            targets={e['region'] for e in l.get('effects',[]) if effect_active(l,e)}
+            overlap=overlap or bool(receivers & targets)
+            receivers.update(targets)
+        if overlap:add('MULTIPLE_KEY_LIGHTS','lights','多个主光作用域相交；保留各自方向，核对局部主光关系。','warning')
+        if any(k in author_constraints for k in ('key_azimuth_deg','key_elevation_deg','quality')):
+            add('AMBIGUOUS_KEY_LIGHT','lights','有多个独立主光；全局方向或光质暂不指定具体光源。','conditional')
+    if (len({r['layer'] for r in regions.values() if 'layer' in r})>1 or
+        len({d for d in facts.axis_distances.values() if d is not None})>1):derived['depth_layers']=True
     if sum('box' in r or 'anchor' in r or (r['role']=='primary' and ('anchor' in author_constraints or 'primary_box' in author_constraints))
            for r in regions.values())>1:derived['multiple_anchors']=True
     if any(r['role']=='support' for r in regions.values()):derived['secondary_region']=True
@@ -255,8 +326,29 @@ def inspect(value,author_constraints):
             *(r.get('motion',{}).get('path',[]) for r in regions.values()),value.get('exposure',{}).get('camera_path',[])] if path):
         derived['motion']=True
     if 'focus_plane_normal' in value.get('optics',{}):derived['visual_plane']=True
-    if shadows:derived['shadow_carrier']=True
-    return derived,constraints,issues
+    if any(lights[s['light']].get('strength')!=0 and s.get('coverage')!=0 for s in shadows):derived['shadow_carrier']=True
+    for k,v in derived.items():
+        if facts.available.get(k) is False:add('RELATION_EVIDENCE_CONFLICT','available.'+k,'明确否认载体与已声明事实冲突。')
+        facts.available[k]=v
+    # Directions are one actual vector rather than independently compared angles.
+    angles=('key_azimuth_deg','key_elevation_deg')
+    if all(k in constraints and k in author_constraints for k in angles):
+        if not _same(light_vector(*(constraints[k] for k in angles)),light_vector(*(author_constraints[k] for k in angles))):
+            add('RELATION_CONSTRAINT_CONFLICT','lights','明确主光方向冲突。')
+        comparable=set(angles)
+    else:comparable=set()
+    for k,v in constraints.items():
+        if k in author_constraints and k not in comparable:
+            old=author_constraints[k]
+            same=(equal(math.remainder(v%360-old%360,360),0) if k in angles else _same(v,old))
+            if not same:add('RELATION_CONSTRAINT_CONFLICT',k,'两处作者明确参数冲突。')
+        author_constraints.setdefault(k,v)
+    # Normalization is detached from author data and reused throughout the graph.
+    facts.light_vectors={lid:light_vector(l['azimuth_deg'],l['elevation_deg']) if 'azimuth_deg' in l and 'elevation_deg' in l else None
+                         for lid,l in lights.items()}
+    facts.normals={rid:_unit(r['surface']['normal']) if 'normal' in r.get('surface',{}) else None for rid,r in regions.items()}
+    facts.equivalent_focal_mm=equivalent_focal(facts.optics)
+    return None
 
 
 def _normalized_weights(rows):
@@ -265,27 +357,22 @@ def _normalized_weights(rows):
     return {r['id']:round((r['weight']/m)/total,10) for r in rows}
 
 
-def role_distributions(relations,priority,relationship):
-    """Resolve role-level design targets without competing nominal defaults."""
-    regions=relations.get('regions',[])
-    primary=next((r for r in regions if r['role']=='primary'),None)
-    peers=[r for r in regions if primary is not None and r.get('parent')==primary.get('parent')]
+def _role_distributions(facts,peers,weights,areas,priority,relationship):
+    """Project the already-resolved sibling weights and palette area targets."""
     if any('weight' in r for r in peers):
-        weights=_normalized_weights(peers);roles={}
+        roles={}
         if weights:
-            for r in peers:roles[r['role']]=round(roles.get(r['role'],0)+weights[r['id']],10)
+            for r in peers:
+                roles[r['role']]=round(roles.get(r['role'],0)+weights[r['id']],10)
         hierarchy={'weight_targets':roles,'weight_scope':'author_sibling_group_not_measured_saliency'}
-    elif relations.get('attention_mix') and any('attention' in r for r in peers):
+    elif facts.attention_mix and any('attention' in r for r in peers):
         hierarchy={'weight_targets':{},'weight_scope':'author_attention_channels_not_role_distribution'}
     else:
-        hierarchy={'weight_targets':visual_weights(priority),'weight_scope':'design_priority_not_measured_saliency'}
-    areas={}
-    for r in regions:
-        c=r.get('color',{})
-        if r.get('parent') is None and 'area' in c:
-            areas[c['role']]=round(areas.get(c['role'],0)+c['area'],10)
+        hierarchy={'weight_targets':visual_weights(priority) if priority is not None else {},
+                   'weight_scope':'design_priority_not_measured_saliency' if priority is not None else 'unbound'}
     color=({'weight_targets':areas,'weight_scope':'author_frame_area_targets_not_measured'}
-           if areas else {'weight_targets':color_weights(relationship),'weight_scope':'design_distribution_not_measured_area'})
+           if areas else {'weight_targets':color_weights(relationship) if relationship is not None else {},
+                          'weight_scope':'design_distribution_not_measured_area' if relationship is not None else 'unbound'})
     return hierarchy,color
 
 
@@ -296,16 +383,13 @@ def _ancestor_chain(regions,rid):
     return chain
 
 
-def _optical_distance(region):
-    optical=region.get('focus_detail',{}).get('optical_distance_m')
-    space=region.get('space',{})
-    return optical if optical is not None else space.get('distance_m',space.get('position_m',[None]*3)[2])
 
 
-def _independent_depth(child,parent):
+
+def _independent_depth(child,parent,facts):
     cf,pf=child.get('focus_detail',{}),parent.get('focus_detail',{})
     if 'plane_index' in cf and cf['plane_index']!=pf.get('plane_index'):return True
-    cd,pd=_optical_distance(child),_optical_distance(parent)
+    cd,pd=(facts.optical_distances[r['id']] for r in (child,parent))
     return cd is not None and (pd is None or not equal(cd,pd))
 
 
@@ -328,28 +412,39 @@ def _contains_descendant(start,end,ancestor,descendant):
     return start[ancestor]<start[descendant]<end[ancestor]
 
 
-def _distinct_focus_depth(child,parent,coords,regions):
+def _distinct_focus_depth(child,parent,coords,regions,facts):
     """Explicitly independent layer/optical data takes precedence over ownership."""
     c,p=regions[child],regions[parent]
-    return coords[child]['layer']!=coords[parent]['layer'] or _independent_depth(c,p)
+    return coords[child]['layer']!=coords[parent]['layer'] or _independent_depth(c,p,facts)
 
 
-def _local_focus_targets(regions,coords,order,focus):
+def _local_focus_targets(facts,coords,order,focus_decision):
+    regions=facts.regions
     """Resolve local intent parent-first; no distance is fabricated."""
     targets={}
     for rid in order:
         r=regions[rid];parent=r.get('parent');layer=coords[rid]['layer']
         detail=r.get('focus_detail',{})
+        focus=focus_decision.get('focus')
+        for local in focus_decision.get('local_targets',[]):
+            if local['scope']['kind'] in {'region','regions'} and rid in local['scope']['ids']:
+                focus=local['targets'].get('focus',focus)
         if 'focus' in r:target={'value':r['focus'],'source':'author'}
         elif 'sharpness' in detail:
             target={'value':'sharp' if detail['sharpness']>=.8 else 'unspecified','source':'author_detail'}
-        elif r['role']!='primary' and parent is not None and not _distinct_focus_depth(rid,parent,coords,regions):
+        elif any(local['scope']['kind'] in {'region','regions'} and rid in local['scope']['ids']
+                 and local['targets'].get('focus') in {'selective','macro'}
+                 for local in focus_decision.get('local_targets',[])):
+            target={'value':'sharp','source':'technique'}
+        elif focus=='split':
+            target={'value':'sharp','source':'technique'} if facts.focus_planes[rid] is not None else {'value':'unspecified','source':'unbound'}
+        elif r['role']!='primary' and parent is not None and not _distinct_focus_depth(rid,parent,coords,regions,facts):
             target={'value':targets[parent]['value'],'source':'parent'}
         elif r['role']!='primary' and parent is not None and ('optical_distance_m' in detail or 'plane_index' in detail or 'space' in r) and focus not in {'deep','near'}:
             # The detail has independent optics; a support role cannot turn a
             # measured/declared focal plane into a forced soft-focus decision.
             target={'value':'unspecified','source':'unbound'}
-        elif focus=='deep' or (focus=='near' and layer=='near') or (focus!='near' and r['role']=='primary'):
+        elif focus=='deep' or (focus=='near' and layer=='near') or (focus in {'selective','layered','edge','macro'} and r['role']=='primary'):
             target={'value':'sharp','source':'technique'}
         elif focus=='layered':target={'value':'layered','source':'technique'}
         elif focus in {'selective','macro'} or (focus=='near' and layer is not None):target={'value':'soft','source':'technique'}
@@ -358,11 +453,11 @@ def _local_focus_targets(regions,coords,order,focus):
     return {rid:targets[rid] for rid in regions}
 
 
-def fit_primary(relations,comp,locked):
+def fit_primary(facts,comp,locked):
     """Adjust planned scale only, never modify an existing or author-locked box."""
-    p=next((x for x in relations.get('regions',[]) if x['role']=='primary'),{})
-    if comp.get('primary_box') is not None:return
-    regions={r['id']:r for r in relations.get('regions',[])}
+    p=next((x for x in facts.regions.values() if x['role']=='primary'),{})
+    if comp.get('primary_box') is not None:return None
+    regions=facts.regions
     # Intersection of every known enclosing box and the canvas.
     left,top,right,bottom=0.,0.,1.,1.
     bounded=False
@@ -374,10 +469,10 @@ def fit_primary(relations,comp,locked):
     sr=p.get('shape_ratio')
     lock_h='visible_height' in locked
     lock_a='anchor' in locked or 'anchor' in p
-    methods={comp['technique'],*(s['technique'] for s in comp['supports'])}
-    lock_x=lock_a or 'centered' in methods
-    aspect=_aspect(comp['aspect_ratio']);x,y=comp['anchor'];h=comp['visible_height']
-    if 'centered' in methods and not lock_a:x=.5
+    methods=set(comp.get('frame_techniques',comp.get('techniques',[])))
+    lock_x=lock_a
+    aspect=_aspect(comp['aspect_ratio']);x,y=comp.get('anchor') or (None,None);h=comp.get('visible_height')
+    if 'centered' in methods and not lock_a and x is not None:x=.5
     # All declared descendants must fit. A point is a zero-extent bound;
     # absent width stays absent rather than becoming an invented box.
     children=[]
@@ -408,12 +503,19 @@ def fit_primary(relations,comp,locked):
         return cap,need
     domain=(left,top,right,bottom)
     physical_cap,need=limits(domain)
+    # A partially authored geometry still has a real feasibility envelope:
+    # an explicit height may exceed enclosing bounds even without an anchor.
+    # Only actual locks constrain this envelope; an aesthetic preference may move.
+    if ((need>physical_cap+1e-9) or
+            (sr is not None and physical_cap<=0) or
+            (h is not None and lock_h and (h>physical_cap+1e-9 or h<need-1e-9))):
+        return '已有范围、形状比例或作者锁定几何不能同时容纳。'
     # A declared frame link is a visual preference, not a new containment
     # assertion. Use its intersection only when unlocked and feasible;
     # indirect or incompatible frames leave the real domain untouched.
     if p and 'frame-within' in methods and not (lock_a or lock_h):
         candidate=domain
-        for link in relations.get('links',[]):
+        for link in facts.links:
             source=regions[link['from']]
             if link['kind']=='frames' and link['to']==p['id'] and 'box' in source:
                 l,t,w,bh=source['box']
@@ -426,6 +528,34 @@ def fit_primary(relations,comp,locked):
                     (cl<=bounds[0] and ct<=bounds[1] and cr>=bounds[2] and cb>=bounds[3])):
                 left,top,right,bottom=candidate
                 physical_cap,need=cap,required;bounded=True
+    # Only an explicit framing or selected spatial placement mechanism with
+    # real geometric context may introduce a preference. No default scene,
+    # arbitrary focal point, or unrelated framing is supplied.
+    anchors={'centered':.5,'thirds':2/3,'golden-ratio':(math.sqrt(5)-1)/2,'five-grid':.6}
+    chosen=next((k for k in anchors if k in methods),None)
+    side=comp.get('negative_space')
+    framed='frame-within' in methods and (bounded or p and any(l['kind']=='frames' and l['to']==p['id'] for l in facts.links))
+    context=(sr is not None or bounded or h is not None or facts.framing is not None or side is not None)
+    directed=(chosen is not None and context) or framed or (side is not None and 'negative-space' in methods)
+    explicit_frame=facts.framing is not None and (sr is not None or chosen is not None or bounded or lock_a)
+    if x is None and (directed or explicit_frame):
+        fraction=anchors.get(chosen,.5)
+        if chosen!='centered':
+            if side=='right':fraction=1-fraction if chosen else 1/3
+            elif side=='left' and chosen is None:fraction=2/3
+            elif side=='balanced' and chosen is None:fraction=.5
+        x=.5 if chosen=='centered' else left+fraction*(right-left)
+        y=(top+bottom)/2
+        if side in {'top','bottom'} and chosen!='centered':
+            y+=(bottom-top)*(.12 if side=='top' else -.12)
+    if h is None and (explicit_frame or directed and (sr is not None or bounded)):
+        # Framing preference is relative to the available context; when the
+        # technique alone requests placement of a real shape/frame, retain
+        # room around it without assigning a fictitious framing category.
+        h={'close':.86,'medium':.84,'full':.84,'environment':.69,'wide':.52}.get(facts.framing,.84)
+    if x is None or h is None:
+        if x is not None and not lock_a:comp['anchor']=[min(max(x,left),right),min(max(y,top),bottom)]
+        return None
     # Framing is a fraction of the available visual context, not a demand
     # to use the largest feasible extent. Prefer global anchors that fit.
     if bounded and not lock_a:
@@ -433,6 +563,17 @@ def fit_primary(relations,comp,locked):
         if not top<=y<=bottom:y=top+y*(bottom-top)
     preferred_h=h*(bottom-top) if bounded else h
     preferred_cap=.95*physical_cap
+    if chosen is not None and sr is not None and not lock_a and not lock_h:
+        # When both scale and anchor can move, first try the selected skeleton
+        # with enough room for the declared descendants and a margin; move its
+        # anchor only when this preference is geometrically infeasible.
+        inner_left=max(left,.025);inner_right=min(right,.975)
+        anchor_cap=2*min(x-inner_left,inner_right-x)*aspect/sr
+        anchor_need=need
+        if bounds:
+            anchor_need=max(anchor_need,2*max(abs(bounds[0]-x),abs(bounds[2]-x))*aspect/sr)
+        if anchor_cap>0 and anchor_need<=min(anchor_cap,physical_cap):
+            preferred_cap=min(preferred_cap,anchor_cap);need=anchor_need
     if not lock_h and physical_cap>0:
         h=min(max(min(preferred_h,preferred_cap),need),physical_cap)
     w=h*sr/aspect if sr is not None else 0
@@ -449,23 +590,53 @@ def fit_primary(relations,comp,locked):
         if not lock_x and xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
         if ylo<=yhi+1e-9:y=min(max(y,ylo),yhi)
     if h>0 and number(h):comp['visible_height']=h
-    if not lock_a:comp['anchor']=[round(x,10),round(y,10)]
+    if not lock_a:comp['anchor']=[x,y]
+    return None
 
 
-def resolve(relations,decisions,author_constraints):
+def resolve_scene(facts,decisions,selections):
     """Coordinate an already inspected graph and compiled decisions once."""
     issues=[]
     def add(code,path,msg,severity='error'):issues.append(issue(code,'relations.'+path,msg,severity))
-    regions={x['id']:x for x in relations.get('regions',[])}
+    regions=facts.regions;author_constraints=facts.constraints
     primary=next((x for x in regions.values() if x['role']=='primary'),None)
     comp=decisions['composition'];light=decisions['lighting'];color=decisions['color']
-    a=_aspect(comp['aspect_ratio']);h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
+    a=_aspect(comp.get('aspect_ratio') or facts.aspect_ratio)
+    comp['aspect_ratio']=comp.get('aspect_ratio') or facts.aspect_ratio
+    methods={s['id'] for s in selections if s['scope']['kind']=='frame'}
+    # A locked value always outranks planned geometry; an existing box has
+    # exact dimensional authority, independently of technique targets.
+    for k in ('anchor','visible_height','primary_box','negative_space'):
+        if k in author_constraints:comp[k]=deepcopy(author_constraints[k])
+        else:comp.setdefault(k,None)
+    if facts.framing is not None:comp['framing']=facts.framing
+    comp.setdefault('no_crop',True)
+    box=comp['primary_box']
+    if box is not None:
+        if 'anchor' not in author_constraints:comp['anchor']=_center(box)
+        if 'visible_height' not in author_constraints:comp['visible_height']=box[3]
+    comp['frame_techniques']=sorted(methods)
+    conflict=fit_primary(facts,comp,author_constraints)
+    if conflict:add('SHAPE_OUT_OF_FRAME','geometry',conflict)
+    comp.pop('frame_techniques')
+    h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
+    if anchor is not None and h is not None and (anchor[1]-h/2<-1e-9 or anchor[1]+h/2>1+1e-9):
+        add('FRAME_OUT_OF_BOUNDS','geometry','可见几何超出画幅。')
+    # Key direction is an authored or explicitly selected target; never
+    # synthesize an actual emitter. A single selected angle is insufficient.
+    for k in ('key_azimuth_deg','key_elevation_deg','quality','fill'):
+        if k in author_constraints:light[k]=author_constraints[k]
+    if light.get('key_azimuth_deg') is not None and light.get('key_elevation_deg') is not None:
+        light['key_vector']=light_vector(light['key_azimuth_deg'],light['key_elevation_deg'])
+    eq=facts.equivalent_focal_mm
+    if eq is not None and eq>0 and decisions['camera'].get('projection') in (None,'perspective') and 'focal_mm' not in author_constraints:
+        decisions['camera']['focal_mm']=eq
     scope='declared_box' if box is not None else 'unknown_width'
     if primary is not None:
         sr=primary.get('shape_ratio')
         if box is not None and sr is not None and not math.isclose(box[2]*a/box[3],sr,rel_tol=1e-8):
             add('SHAPE_RATIO_CONFLICT','geometry','已有框的画幅几何和声明的视觉形状比例不一致。')
-        if box is None and sr is not None:
+        if box is None and sr is not None and h is not None and anchor is not None:
             w=h*sr/a
             if not number(w) or w<=0:
                 add('SHAPE_OUT_OF_FRAME','geometry','既定形体不能容纳于当前画幅，不裁切或变形。')
@@ -474,23 +645,25 @@ def resolve(relations,decisions,author_constraints):
                 if anchor[0]-w/2 < -1e-8 or anchor[1]-h/2 < -1e-8 or box_violation(box):
                     add('SHAPE_OUT_OF_FRAME','geometry','既定形体比例与明确锚点/占高不相容，不裁切或变形。')
                 scope='planned_shape'
-    margins=None
+    margins=({'top':anchor[1]-h/2,'bottom':1-anchor[1]-h/2,'left':None,'right':None}
+             if box is None and anchor is not None and h is not None else None)
     if box is not None and not box_violation(box):
         margins=dict(zip(('left','top','right','bottom'),(round(box[0],10),round(box[1],10),round(max(0,1-box[0]-box[2]),10),round(max(0,1-box[1]-box[3]),10))))
-        methods={comp['technique'],*(v['technique'] for v in comp['supports'])}
+
         if box[2]*box[3]>=1-1e-9 and methods & {'negative-space','count-white'}:
             add('NEGATIVE_SPACE_CONFLICT','geometry','主区矩形框填满画面；外部留白空间不足，内部负形仍可能存在。','warning')
-        side=comp['negative_space']
+        side=comp.get('negative_space')
         opposite={'left':'right','right':'left','top':'bottom','bottom':'top'}
         if side in opposite and margins[side]<margins[opposite[side]]-1e-8:
             add('NEGATIVE_SPACE_DIRECTION_NOTE','geometry','明确留白方向与主体框提供的空间不一致；可保留有意的不等量配重。','warning')
+    comp['primary_box']=deepcopy(box)
     order,start,end=_region_index(regions)
     def ancestor(a,b):return _contains_descendant(start,end,a,b)
     effective_layers={}
     for rid in order:
         r=regions[rid];parent=r.get('parent')
         effective_layers[rid]=r.get('layer') if 'layer' in r else (
-            effective_layers[parent] if parent is not None and not _independent_depth(r,regions[parent]) else None)
+            effective_layers[parent] if parent is not None and not _independent_depth(r,regions[parent],facts) else None)
     coords={}
     for rid,r in regions.items():
         b=box if r is primary and box is not None else r.get('box')
@@ -498,9 +671,12 @@ def resolve(relations,decisions,author_constraints):
             add('SHAPE_RATIO_CONFLICT','geometry','辅助区域已有框与已声明形状比例不一致。')
         pt=anchor if r is primary else r.get('anchor',_center(b) if b is not None else None)
         surface=deepcopy(r.get('surface',{}))
-        if 'normal' in surface:surface['normal']=_unit(surface['normal'])
+        if facts.normals[rid] is not None:surface['normal']=facts.normals[rid]
         coords[rid]={'role':r['role'],'layer':effective_layers[rid],'box':deepcopy(b),'anchor':deepcopy(pt),
-                     'surface':surface,'protected':r.get('protected',False),'parent':r.get('parent')}
+                     'surface':surface,'protected':r.get('protected',False),'parent':r.get('parent'),
+                     'anchor_source':'author' if ('anchor' in r or 'box' in r or
+                            (r is primary and ('anchor' in author_constraints or 'primary_box' in author_constraints)))
+                            else 'planned' if pt is not None else 'unbound'}
     # Carry the tightest known bound on each edge, and its actual author
     # source, through unbounded intermediate regions. No quadratic ancestry
     # copies or invented width for an unknown-width primary.
@@ -511,14 +687,14 @@ def resolve(relations,decisions,author_constraints):
         if parent is not None:
             pb=coords[parent]['box']
             limits=([pb[0],pb[1],pb[0]+pb[2],pb[1]+pb[3]] if pb is not None else
-                    [None,anchor[1]-h/2,None,anchor[1]+h/2] if regions[parent] is primary else [None]*4)
+                    [None,anchor[1]-h/2,None,anchor[1]+h/2] if regions[parent] is primary and anchor is not None and h is not None else [None]*4)
             for i,v in enumerate(limits):
                 old,_=bounds[i]
                 if v is not None and (old is None or (v>old if i<2 else v<old)):bounds[i]=(v,parent)
         inherited[rid]=bounds
         b=coords[rid]['box'];pt=coords[rid]['anchor']
         extent=([b[0],b[1],b[0]+b[2],b[1]+b[3]] if b is not None else
-                [pt[0],pt[1]-h/2,pt[0],pt[1]+h/2] if r is primary and pt is not None else
+                [pt[0],pt[1]-h/2,pt[0],pt[1]+h/2] if r is primary and pt is not None and h is not None else
                 [*pt,*pt] if pt is not None else None)
         if extent is not None:
             for i,(v,owner) in enumerate(bounds):
@@ -526,14 +702,17 @@ def resolve(relations,decisions,author_constraints):
                     add('SUBREGION_OUTSIDE_PARENT','regions',
                         f'明确细部区域 {rid} 超出已声明祖先区域 {owner} 的已知范围，不推测重新裁切。')
                     break
-    explicit_occlusions={(l['from'],l['to']) for l in relations.get('links',[]) if l['kind']=='occludes'}
+    explicit_occlusions={(l['from'],l['to']) for l in facts.links if l['kind']=='occludes'}
     for rid,r in regions.items():
-        if not r.get('protected') or coords[rid]['box'] is None or coords[rid]['layer'] is None:continue
+        if not r.get('protected') or coords[rid]['box'] is None:continue
         for other,o in regions.items():
-            if other==rid or ancestor(other,rid) or ancestor(rid,other) or coords[other]['layer'] is None:continue
-            if LAYERS[coords[other]['layer']]<LAYERS[coords[rid]['layer']] and coords[other]['box'] is not None and (other,rid) not in explicit_occlusions and _overlaps(coords[other]['box'],coords[rid]['box']):
+            if other==rid or ancestor(other,rid) or ancestor(rid,other):continue
+            d,od=facts.axis_distances[rid],facts.axis_distances[other]
+            layer,olayer=coords[rid]['layer'],coords[other]['layer']
+            nearer=od<d if od is not None and d is not None else layer is not None and olayer is not None and LAYERS[olayer]<LAYERS[layer]
+            if nearer and coords[other]['box'] is not None and (other,rid) not in explicit_occlusions and _overlaps(coords[other]['box'],coords[rid]['box']):
                 add('POTENTIAL_FOREGROUND_OCCLUSION','regions','靠前区域框与受保护区域框相交；仅提示潜在遮挡，不认定实际像素。','warning')
-    read_order=deepcopy(relations.get('read_order',[]))
+    read_order=deepcopy(facts.read_order)
     if read_order and primary is not None and read_order[0]!=primary['id']:
         add('READ_ORDER_NOTE','read_order','明确阅读顺序与指定首读区域不同；保留作者自由设计。','warning')
     if not read_order and primary is not None:
@@ -548,7 +727,7 @@ def resolve(relations,decisions,author_constraints):
     if primary is not None and primary['id'] in primary_weights and any(w>primary_weights[primary['id']] for rid,w in primary_weights.items() if rid!=primary['id']):
         add('VISUAL_WEIGHT_COMPETITION','regions','辅助区域视觉权重超过主锚点；确认这是有意的审美安排。','warning')
     layers={k:[] for k in ('near','mid','far','unspecified')}
-    focus_targets=_local_focus_targets(regions,coords,order,decisions['focus']['focus'])
+    focus_targets=_local_focus_targets(facts,coords,order,decisions['focus'])
     for rid,r in regions.items():
         layers[coords[rid]['layer'] or 'unspecified'].append(rid)
         if r.get('focus')=='soft' and r.get('focus_detail',{}).get('sharpness',0)>=.8:
@@ -574,16 +753,23 @@ def resolve(relations,decisions,author_constraints):
                 if pb is not None:capacity=(b[2]/pb[2])*(b[3]/pb[3])
                 if (parent is None or pb is not None) and c['area']>capacity+1e-9:
                     add('REGION_COLOR_AREA_NOTE','regions','色块面积目标超过此区域框上限；核对面积口径，保留明确作者目标。','warning')
-        if color['mode']=='achromatic' and len(set(rgb))>1:
+        local_mode=next((local['targets']['mode'] for local in color.get('local_targets',[])
+                         if 'mode' in local['targets'] and local['scope']['kind'] in {'region','regions'}
+                         and rid in local['scope']['ids']),color.get('mode'))
+        if local_mode=='achromatic' and len(set(rgb))>1:
             add('ACHROMATIC_TARGET_CONFLICT','regions','灰阶成像与明确有色的渲染目标互斥。')
-    if color['relationship']=='accent':
+    if color.get('relationship')=='accent' or 'muted-accent' in methods:
         for parent,area in [(None,areas),*detail_areas.items()]:
             if 'dominant' in area and area.get('accent',0)>area['dominant']:
                 add('COLOR_ACCENT_WEIGHT_NOTE','regions' if parent is None else 'regions.'+parent,
                     '同一归属组内强调色面积超过主要色域；确认视觉权重安排。','warning')
+    peers=groups.get(primary.get('parent'),[]) if primary is not None else []
+    h_weights,c_weights=_role_distributions(facts,peers,primary_weights,areas,
+                                           decisions['hierarchy'].get('priority'),color.get('relationship'))
+    decisions['hierarchy'].update(h_weights);color.update(c_weights)
     links=[]
-    selected={decisions['composition']['technique'],*(x['technique'] for x in decisions['composition']['supports'])}
-    for i,link in enumerate(relations.get('links',[])):
+    selected={s['id'] for s in selections}
+    for i,link in enumerate(facts.links):
         l=deepcopy(link);f,t=l['from'],l['to'];src,dst=regions[f],regions[t]
         bc,tc=coords[f]['box'],coords[t]['box'];k=l['kind']
         if 'technique' in l and l['technique'] not in selected:
@@ -609,13 +795,31 @@ def resolve(relations,decisions,author_constraints):
         if k=='separates' and f in palette and t in palette:
             l['target_luminance_difference']=round(abs(palette[f]['target_relative_luminance']-palette[t]['target_relative_luminance']),5)
         links.append(l)
+    silhouettes=[s['scope'] for s in selections if s['id']=='silhouette']
+    def silhouette_receiver(rid):
+        return any((q['kind']=='frame' and primary is not None and
+                    (primary['id']==rid or ancestor(primary['id'],rid))) or
+                   (q['kind'] in {'region','regions'} and any(t==rid or ancestor(t,rid) for t in q['ids']))
+                   for q in silhouettes)
     lights=[];lightmap={};illumination={rid:[] for rid in regions}
-    for src in relations.get('lights',[]):
-        l=deepcopy(src)
-        if l['role']=='key':
-            l.setdefault('azimuth_deg',light['key_azimuth_deg']);l.setdefault('elevation_deg',light['key_elevation_deg'])
-            l.setdefault('quality',light['quality'])
-        l['vector']=light_vector(l['azimuth_deg'],l['elevation_deg']) if 'azimuth_deg' in l else None
+    for src in facts.lights.values():
+        l=deepcopy(src);l['active']=l.get('strength')!=0
+        local_targets={}
+        for local in light.get('local_targets',[]):
+            if local['scope']['kind']=='light' and l['id'] in local['scope']['ids']:
+                local_targets.update(local['targets'])
+        authored_angles=set(k for k in ('azimuth_deg','elevation_deg') if k in src)
+        for k,target in (('azimuth_deg','key_azimuth_deg'),('elevation_deg','key_elevation_deg'),('quality','quality')):
+            if k in l:continue
+            if l['id']==facts.key_id and target in author_constraints:
+                l[k]=author_constraints[target];authored_angles.add(k)
+            elif target in local_targets:l[k]=local_targets[target]
+            elif l['id']==facts.key_id and light.get(target) is not None:l[k]=light[target]
+        l['vector']=facts.light_vectors[src['id']]
+        if l['vector'] is None and l.get('azimuth_deg') is not None and l.get('elevation_deg') is not None:
+            l['vector']=light_vector(l['azimuth_deg'],l['elevation_deg'])
+        l['vector_source']='unbound' if l['vector'] is None else 'author' if {'azimuth_deg','elevation_deg'}<=authored_angles else 'technique'
+        incidence_severity='error' if l['vector_source']=='author' else 'warning'
         for e in l.get('effects',[]):
             r=regions[e['region']];surface=r.get('surface',{});response=e['kind']
             normal=coords[r['id']]['surface'].get('normal')
@@ -623,9 +827,11 @@ def resolve(relations,decisions,author_constraints):
             if e.get('direct') is True and normal is not None and l['vector'] is not None:
                 incident=round(max(-1,min(1,_dot(normal,l['vector']))),10)
                 if response=='diffuse' and effect_active(l,e):
-                    if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。')
+                    if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。',incidence_severity)
                     elif incident<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
-                if response=='specular':
+                if response=='specular' and effect_active(l,e) and incident<-1e-8:
+                    add('DIRECT_RECEIVER_BACKFACE','lights','明确法线背向光源，直接镜面受光不成立。',incidence_severity)
+                if response=='specular' and effect_active(l,e) and incident>1e-8:
                     reflected=[2*incident*n-v for n,v in zip(normal,l['vector'])]
                     ideal=_unit(reflected)
                     mirror_alignment=ideal[2] if ideal is not None else None
@@ -634,37 +840,37 @@ def resolve(relations,decisions,author_constraints):
                                          'strength':l.get('strength'),'effect_strength':e.get('strength'),
                                          'coverage':e.get('coverage'),'direct':e.get('direct'),
                                          'angular_size_deg':l.get('angular_size_deg'),'path':deepcopy(e.get('path',[])),
-                                         'vector':deepcopy(l['vector']),'incidence_cosine':incident,
+                                         'vector':deepcopy(l['vector']),'vector_source':l['vector_source'],'incidence_cosine':incident,
                                          'ideal_mirror_camera_alignment':mirror_alignment,
-                                         'scope':'geometric_incidence_not_rendered_intensity'})
+                                         'active':effect_active(l,e),'scope':'geometric_incidence_not_rendered_intensity'})
             if effect_active(l,e) and response=='transmission' and surface.get('transmission')=='opaque':
                 add('OPAQUE_TRANSMISSION_CONFLICT','lights','不透光表面不能承担明确的透射受光。')
             if effect_active(l,e) and response=='specular' and surface.get('reflectance')=='matte':
                 add('SPECULAR_SURFACE_NOTE','lights','哑光区域的镜面高光应克制，保留实际材质。','warning')
             in_primary=primary is not None and (r is primary or ancestor(primary['id'],r['id']))
             positive=effect_active(l,e) and e.get('strength',l.get('strength',0))>0
-            if in_primary and response=='diffuse' and positive and l['role'] in {'fill','ambient'}:
-                if l['role']=='fill' and author_constraints.get('fill')=='none':
+            if response=='diffuse' and positive and l['role'] in {'fill','ambient'}:
+                if in_primary and l['role']=='fill' and author_constraints.get('fill')=='none':
                     if r is primary:
                         add('FILL_ROLE_CONFLICT','lights','明确无补光与主区正补光目标矛盾。')
                     else:
                         add('LOCAL_FILL_NOTE','lights','全局无补光与细部局部补光目标并存；保留明确局部意图，核对作用范围。','warning')
-                elif light['technique']=='silhouette':
+                elif silhouette_receiver(r['id']):
                     add('SILHOUETTE_LOCAL_FILL_NOTE','lights','剪影存在局部补光或环境亮度目标；核对暗形是否仍可辨。','warning')
         lights.append(l);lightmap[l['id']]=l
     shadows=[]
-    for s in relations.get('shadows',[]):
+    for s in facts.shadows:
         l=lightmap[s['light']]
         normal=coords[s['receiver']]['surface'].get('normal')
         tangent=None
-        if normal is not None and l['vector'] is not None:
+        if normal is not None and l['vector'] is not None and l.get('strength')!=0 and s.get('coverage')!=0:
             ray=[-x for x in l['vector']];d=_dot(ray,normal)
             projected=[v-d*n for v,n in zip(ray,normal)]
             tangent=_unit(projected) if math.hypot(*projected)>1e-8 else None
-        shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,
+        shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,'active':l.get('strength')!=0 and s.get('coverage')!=0,
                         'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
-        if l['vector'] is None:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
-    precision=resolve_precision(relations,decisions,coords,palette,links,a,author_constraints)
+        if l['vector'] is None and l.get('strength')!=0 and s.get('coverage')!=0:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
+    precision=resolve_precision(facts,decisions,coords,palette,links,a)
     for i,row in enumerate(precision['composition']):
         if (row['kind']=='frames' and 'frame-within' in selected
                 and row.get('geometry',{}).get('target_box_coverage')==0):
@@ -680,7 +886,7 @@ def resolve(relations,decisions,author_constraints):
     # Compare only the author's common, complete attention mix; a child detail
     # never competes directly with its parent or a region in another group.
     # Avoid repeating the existing legacy-weight advisory for the same region.
-    if primary is not None and decisions['hierarchy']['priority']=='dominant':
+    if primary is not None and decisions['hierarchy'].get('priority')=='dominant':
         pid=primary['id'];targets=precision['hierarchy'];main=targets[pid]['weighted_target']
         if main is not None:
             for rid,r in regions.items():
@@ -706,8 +912,21 @@ def resolve(relations,decisions,author_constraints):
                     and f['distance_m']==precision['space'][rid]['distance_m']):
                 add('TEXTURE_FOCUS_NOTE','regions.'+rid+'.surface',
                     '明确微纹理的近似投影周期不大于弥散斑直径；可能削弱指定纹理反差，核对局部焦域或保留艺术表达。','warning')
-    spatial=space_evidence(decisions['space']['technique'],regions,coords,precision['space'],precision['texture'],links,a,author_constraints)
-    return {'scope':'authored_visual_design_not_image_measurement','space_evidence':spatial,
+    spatial=[]
+    for selected_method in selections:
+        identity=selected_method['id'];binding=selected_method['scope']
+        scope_kind=binding['kind'];ids=set(binding['ids'])
+        if scope_kind=='link':
+            routes=[l for i,l in enumerate(links) if i in ids]
+            ids={rid for l in routes for rid in (l['from'],l['to'])}
+        elif scope_kind in {'region','regions'}:
+            routes=[l for l in links if l['from'] in ids and l['to'] in ids]
+        else:routes=links;ids=set(regions)
+        subset={rid:regions[rid] for rid in regions if rid in ids}
+        row=space_evidence(identity,subset,coords,precision['space'],precision['texture'],routes,a)
+        if row is not None:spatial.append({**row,'binding':binding})
+    spatial_view=spatial[0] if len(spatial)==1 else spatial if spatial else None
+    return {'scope':'authored_visual_design_not_image_measurement','space_evidence':spatial_view,
             'geometry':{'canvas_aspect':a,'primary_box':deepcopy(box),'scope':scope,
                         'anchor':deepcopy(anchor),'visible_height':h,'margins':margins,
                         'visible_shape_ratio':round(box[2]*a/box[3],10) if box is not None and not box_violation(box) and number(box[2]*a/box[3]) else None},

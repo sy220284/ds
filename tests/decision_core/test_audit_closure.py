@@ -42,10 +42,10 @@ class AuditClosure(unittest.TestCase):
         for ids in (['rembrandt','negative-fill'],['negative-fill','rembrandt']):
             p=self.option({'techniques':ids,'available':{'face_receiver':True}})
             l=p['decisions']['lighting']
-            self.assertEqual(l['technique'],'rembrandt')
+            self.assertEqual(set(l['techniques']),{'rembrandt','negative-fill'})
             self.assertEqual(l['key_azimuth_deg'],-45)
             self.assertEqual(l['key_elevation_deg'],45)
-            self.assertEqual(l['supports'][0]['technique'],'negative-fill')
+            self.assertEqual({role for receipt in p['technique_receipts'] for role in receipt['roles']},{'face_pattern','subtractive_fill','key_direction'})
         self.assertEqual(design({'techniques':['rembrandt','butterfly','negative-fill']})['status'],'invalid')
 
     def test_duplicate_waypoints_do_not_change_geometric_turns(self):
@@ -58,7 +58,7 @@ class AuditClosure(unittest.TestCase):
         self.assertEqual(design(req)['status'],'valid')
 
     def test_zero_effect_does_not_create_opaque_transmission(self):
-        req={'techniques':['thirds'],'relations':{'regions':[
+        req={'relations':{'regions':[
             {'id':'p','role':'primary','surface':{'transmission':'opaque'}}],
             'lights':[{'id':'L','role':'practical','effects':[{'region':'p','kind':'transmission','strength':0,'coverage':0}]}]}}
         self.assertEqual(design(req)['status'],'valid')
@@ -66,7 +66,7 @@ class AuditClosure(unittest.TestCase):
         self.assertEqual(design(req)['status'],'invalid')
 
     def test_zero_light_path_is_not_a_positive_transmission(self):
-        req={'techniques':['thirds'],'relations':{'regions':[
+        req={'relations':{'regions':[
             {'id':'p','role':'primary'},{'id':'g','role':'support','surface':{'transmission':'opaque'}}],
             'lights':[{'id':'L','role':'practical','effects':[{'region':'p','kind':'diffuse','strength':0,
                 'path':[{'region':'g','interaction':'transmission','factor':0}]}]}]}}
@@ -93,9 +93,9 @@ class AuditClosure(unittest.TestCase):
     def test_reflected_fill_does_not_replace_key_geometry(self):
         req={'techniques':['bounce','rembrandt'],'available':{'reflective_surface':True,'face_receiver':True}}
         light=self.option(req)['decisions']['lighting']
-        self.assertEqual(light['technique'],'rembrandt')
+        self.assertEqual(set(light['techniques']),{'rembrandt','bounce'})
         self.assertEqual(light['key_azimuth_deg'],-45)
-        self.assertEqual(light['supports'][0]['technique'],'bounce')
+        self.assertEqual(light['key_elevation_deg'],45)
         req['available']['reflective_surface']=False
         self.assertEqual(design(req)['status'],'invalid')
 
@@ -153,5 +153,6 @@ class AuditClosure(unittest.TestCase):
         p=self.option(req);light=p['decisions']['lighting']
         self.assertEqual(light['fill'],'low')
         self.assertEqual(light['key_azimuth_deg'],-60)
-        self.assertEqual({x['technique'] for x in light['supports']},{'negative-fill','bounce'})
-        self.assertIn('LOCAL_FILL_ROLE_NOTE',{i['code'] for i in p['validation']['issues']})
+        self.assertEqual(set(light['techniques']),{'rembrandt','negative-fill','bounce'})
+        self.assertEqual(next(r for r in p['technique_receipts'] if r['id']=='bounce')['status'],'conditional')
+        self.assertEqual(next(r for r in p['technique_receipts'] if r['id']=='negative-fill')['roles'],['subtractive_fill'])

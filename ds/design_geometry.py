@@ -22,7 +22,7 @@ def guides(identities, anchor):
         elif identity=='five-grid':vertical=horizontal=[.2,.4,.6,.8]
         elif identity=='centered':vertical=[.5];horizontal=[.5]
         elif identity=='golden-ratio':vertical=horizontal=[(3-math.sqrt(5))/2,(math.sqrt(5)-1)/2]
-        elif identity=='diagonal':lines=[_diagonal(anchor)]
+        elif identity=='diagonal':lines=[_diagonal(anchor)] if anchor is not None else []
         elif identity=='dynamic-symmetry':lines=[[[0,0],[1,1]],[[0,1],[1,0]]]
         elif identity=='harmonious-triangle':lines=[[[0,0],[1,1]],[[0,1],[.5,.5]],[[1,0],[.5,.5]]]
         elif identity=='grid':vertical=horizontal=[.25,.5,.75]
@@ -35,7 +35,7 @@ def guides(identities, anchor):
         elif identity in ('negative-space','asymmetric','corner-balance','open-close','count-white'):role_path=['primary_visual_mass','existing_or_empty_support_region']
         elif identity=='figure-ground':role_path=['primary_outline','existing_background_region']
         else:role_path=['primary_anchor','existing_visual_relation']
-        out.append({'technique':identity,'scope':'design_guide_not_measured_scene','main_anchor':list(anchor),
+        out.append({'technique':identity,'scope':'design_guide_not_measured_scene','main_anchor':list(anchor) if anchor is not None else None,
                     'vertical_guides':list(vertical),'horizontal_guides':list(horizontal),'line_segments':lines,'role_path':role_path})
     return out
 
@@ -43,7 +43,7 @@ def guides(identities, anchor):
 def light_vector(azimuth:float,elevation:float) -> list[float]:
     """Camera-relative +x right, +y up, +z toward camera; direction to light."""
     a=math.radians(azimuth%360);e=math.radians(elevation%360)
-    return [round(math.sin(a)*math.cos(e),10),round(math.sin(e),10),round(math.cos(a)*math.cos(e),10)]
+    return [0. if abs(v)<1e-15 else v for v in (math.sin(a)*math.cos(e),math.sin(e),math.cos(a)*math.cos(e))]
 
 
 def visual_weights(priority):

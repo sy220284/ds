@@ -36,10 +36,10 @@ def brief():
 
 
 class TenAxisPrecision(unittest.TestCase):
-    def get(self,b=None):
+    def get(self,b=None,expected='valid'):
         r=design(brief() if b is None else b)
-        self.assertEqual(r['status'],'valid',r)
-        p=r['options'][0]; self.assertEqual(validate(p)['status'],'valid')
+        self.assertEqual(r['status'],expected,r)
+        p=r['options'][0]; self.assertEqual(validate(p)['status'],expected)
         return p,p['relations']['precision']
 
     def test_joint_ten_axes(self):
@@ -180,11 +180,12 @@ class TenAxisPrecision(unittest.TestCase):
             b=brief();b['aspect_ratio']=aspect
             b['techniques'] += [medium,focus]
             b['relations']['optics']['focal_mm']=focal
-            p,x=self.get(b)
+            p,x=self.get(b,'conditional' if medium in {'watercolor','linework','flat-graphic'} else 'valid')
             self.assertEqual(len(x),10)
             self.assertEqual(p['decisions']['composition']['aspect_ratio'],aspect)
             self.assertTrue(p['decisions']['composition']['no_crop'])
-            self.assertEqual(p['decisions']['finish']['technique'],medium)
+            self.assertIn(medium,p['decisions']['finish']['techniques'])
+            self.assertEqual(p['decisions']['finish'].get('medium'),{'cg-render':'cg','watercolor':'painting','flat-graphic':'graphic'}.get(medium))
             n+=1
         self.assertEqual(n,270)
 

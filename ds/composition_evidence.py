@@ -1,10 +1,6 @@
 """Evidence requirements for composition mechanisms beyond generic carriers."""
 from collections import defaultdict, deque
 import math
-from .design_geometry import issue
-from .relation_geometry import known_anchors
-
-from .decision_catalog import BY_ID, COMPOSITION_EVIDENCE
 
 
 def _turns(points):
@@ -61,27 +57,30 @@ def _loop(links):
     return visited<len(degree)
 
 
-def evidence_issues(plan):
-    comp=plan['decisions']['composition']
-    chosen=[comp['technique'],*[r['technique'] for r in comp['supports']]]
-    selected=[x for x in chosen if x in COMPOSITION_EVIDENCE]
-    if not selected:return []
-    raw=plan.get('author_relations',{});regions={r['id']:r for r in raw.get('regions',[])}
-    coords=plan.get('relations',{}).get('regions',{})
-    anchors=known_anchors(regions,coords,plan['author_constraints'])
-    primary=next((rid for rid,r in regions.items() if r['role']=='primary'),None)
-    links=[l for l in raw.get('links',[]) if l['kind']=='leads-to']
-    issues=[]
-    for tech in selected:
-        # Generic missing carrier is already reported by the semantic gate.
-        # If it is present, verify this more specific arrangement.
-        if not all(plan['available'].get(k) is True for k in BY_ID[tech].requires):continue
-        paths=[l for l in links if 'technique' not in l or l['technique']==tech]
-        confirmed=(_triangle(anchors) if tech=='triangular' else
-                   _radial(paths,anchors,primary,coords) if tech=='radial' else
-                   _loop(paths) if tech=='closed-loop' else
-                   any(set(_turns(l.get('points',[])))=={-1,1} for l in paths))
-        if not confirmed:
-            issues.append(issue('COMPOSITION_EVIDENCE_UNCONFIRMED','composition.'+tech,
-                                '需明确'+COMPOSITION_EVIDENCE[tech]+'；通用载体不能证明该具体结构。','conditional'))
-    return issues
+def composition_evidence(identity, scope, graph):
+    """Specific composition evidence from the resolved graph, restricted to scope.
+
+    True confirms geometry; False means no confirming observations; None
+    means this function does not implement the selected mechanism.
+    """
+    kind=scope['kind'];ids=set(scope['ids'])
+    coords=graph['regions'];links=graph['links']
+    if kind=='link':
+        links=[l for i,l in enumerate(links) if i in ids]
+        ids={rid for l in links for rid in (l['from'],l['to'])}
+    elif kind in {'region','regions'}:
+        links=[l for l in links if l['from'] in ids and l['to'] in ids]
+    else:
+        ids=set(coords)
+    anchors={rid:row['anchor'] if row.get('anchor_source')=='author' else None
+             for rid,row in coords.items() if rid in ids}
+    paths=[l for l in links if l['kind']=='leads-to' and
+           ('technique' not in l or l['technique']==identity or
+            {'s_curve':'s-curve','loop':'closed-loop','triangle':'triangular'}.get(identity)==l['technique'])]
+    if identity in {'triangular','triangle'}:return _triangle(anchors)
+    if identity=='radial':
+        targets=[rid for rid in ids if coords[rid]['role']=='primary' or kind in {'region','regions','link'}]
+        return any(_radial(paths,anchors,rid,coords) for rid in targets)
+    if identity in {'closed-loop','loop'}:return _loop(paths)
+    if identity in {'s-curve','s_curve'}:return any(set(_turns(l.get('points',[])))=={-1,1} for l in paths)
+    return None
