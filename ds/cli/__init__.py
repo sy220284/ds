@@ -10,7 +10,7 @@ from ..decision_catalog import AXES, catalog
 from ..aesthetic_templates import templates
 from ..visual_relations import relation_catalog
 from ..visual_precision import AXIS_CONTROLS
-from ..decision_engine import design, validate, issue
+from ..decision_engine import design, validate, validate_report, input_contract, issue
 
 
 class Parser(argparse.ArgumentParser):
@@ -35,9 +35,12 @@ def _bad_constant(value):
     raise ValueError(f'非法 JSON 数值：{value}')
 
 
-def load(path):
-    text=sys.stdin.read() if path=='-' else Path(path).read_text(encoding='utf-8')
+def parse_json(text):
     return json.loads(text,object_pairs_hook=_duplicate_free,parse_constant=_bad_constant)
+
+
+def load(path):
+    return parse_json(sys.stdin.read() if path=='-' else Path(path).read_text(encoding='utf-8'))
 
 
 def main(argv=None):
@@ -66,7 +69,7 @@ def main(argv=None):
         elif args.command=='catalog' and args.relations:
             if args.templates or args.template is not None or args.axis or args.identity or args.query is not None:
                 raise ValueError('视觉关系、技法和模板目录分别查看。')
-            out=relation_catalog();code=0
+            out=relation_catalog();out['decision_inputs']=input_contract();code=0
         elif args.command=='catalog' and (args.templates or args.template is not None):
             if args.axis or args.identity or args.query is not None:raise ValueError('技法目录和模板目录须分别查看。')
             rows=templates(args.template)
@@ -82,11 +85,7 @@ def main(argv=None):
                      'image_quality':'not_inspected'};code=0
         else:
             source=load(args.decision)
-            if isinstance(source,dict) and isinstance(source.get('options'),list) and 'decisions' not in source:
-                results=[validate(o) for o in source['options']]
-                status='invalid' if not results or any(x['status']=='invalid' for x in results) else 'conditional' if any(x['status']=='conditional' for x in results) else 'valid'
-                out={'status':status,'options':results,'image_quality':'not_inspected'}
-            else:out=validate(source)
+            out=validate_report(source) if isinstance(source,dict) and 'options' in source else validate(source)
             code=2 if out['status']=='invalid' else 0
     except (OSError,ValueError,UnicodeError) as exc:
         out={'status':'invalid','issues':[issue('INPUT_ERROR','input',str(exc))]};code=2

@@ -1,20 +1,21 @@
 """Registry and physical/geometry decision matrices; no actual image assertions."""
 import copy
 import unittest
-from ds.decision_catalog import TECHNIQUES, FEATURES, AXES
+from ds.decision_catalog import TECHNIQUES, FEATURES, AXES, COMPOSITION_EVIDENCE
 from ds.decision_engine import design, validate, OBJECTIVES, FRAMINGS
 
 
 class CatalogMatrix(unittest.TestCase):
-    def test_every_technique_can_be_selected_with_real_visual_evidence(self):
+    def test_every_technique_can_be_selected_and_generic_evidence_is_not_specific_geometry(self):
         for t in TECHNIQUES:
             with self.subTest(technique=t.id):
                 report=design({'techniques':[t.id],'available':{key:True for key in t.requires}})
-                self.assertEqual(report['status'],'valid',report)
+                expected='conditional' if t.id in COMPOSITION_EVIDENCE else 'valid'
+                self.assertEqual(report['status'],expected,report)
                 self.assertGreater(len(report['options']),0)
                 for opt in report['options']:
                     self.assertEqual(opt['decisions'][t.axis]['technique'],t.id)
-                    self.assertEqual(validate(opt)['status'],'valid',opt)
+                    self.assertEqual(validate(opt)['status'],expected,opt)
 
     def test_no_technique_with_missing_physical_evidence_can_be_unconditional(self):
         for t in TECHNIQUES:

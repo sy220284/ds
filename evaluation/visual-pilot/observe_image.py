@@ -3,6 +3,8 @@
 No detection, crop, resampling, model scoring or aesthetic prediction.
 """
 import argparse
+import hashlib
+from pathlib import Path
 import io
 import json
 import math
@@ -14,14 +16,15 @@ MAX_PIXELS=20_000_000
 
 
 def _check_grid(im):
+    if im.format=='PNG' and im.n_frames!=1:raise ValueError('supply one explicit image frame')
     if im.width*im.height>MAX_PIXELS:
         raise ValueError('image exceeds 20 million pixels')
     if im.getexif().get(274,1)!=1:
         raise ValueError('supply upright image and masks on the same pixel grid')
 
 
-def _mask(path):
-    with Image.open(path) as im:
+def _mask_bytes(raw):
+    with Image.open(io.BytesIO(raw)) as im:
         _check_grid(im)
         if im.format!='PNG' or im.mode not in ('1','L') or 'transparency' in im.info:
             raise ValueError('mask must be an opaque binary PNG in 1 or L mode')
@@ -30,6 +33,10 @@ def _mask(path):
         if data.count(0)+data.count(255)!=len(data):
             raise ValueError('mask must contain only 0 and 255; no inferred threshold')
         return im.size,data
+
+
+def _mask(path):
+    return _mask_bytes(Path(path).read_bytes())
 
 
 def _require_size(actual,expected):
@@ -51,6 +58,10 @@ def mask_observation(target_path,observed_path,protected_path=None):
         psize,protected=_mask(protected_path);_require_size(psize,size)
         if not protected.count(255):
             raise ValueError('protected mask is empty')
+    return _mask_metrics(size,target,observed,protected)
+
+
+def _mask_metrics(size,target,observed,protected=None):
     w,h=size
     nt,no=target.count(255),observed.count(255)
     if nt==0:raise ValueError('target mask is empty')
@@ -78,14 +89,13 @@ def mask_observation(target_path,observed_path,protected_path=None):
     return result
 
 
-def _rgb(path):
-    with Image.open(path) as im:
+def _rgb_bytes(raw):
+    with Image.open(io.BytesIO(raw)) as im:
         _check_grid(im)
         if im.format not in ('PNG','JPEG') or im.mode!='RGB' or 'transparency' in im.info:
             raise ValueError('supply opaque 8-bit RGB PNG or JPEG')
         if im.format=='PNG':
-            with open(path,'rb') as f:header=f.read(25)
-            if len(header)!=25 or header[24]!=8:
+            if raw[24]!=8:
                 raise ValueError('supply opaque 8-bit RGB PNG or JPEG')
         im.load()
         profile=im.info.get('icc_profile')
@@ -108,6 +118,10 @@ def _rgb(path):
             if len(chromaticity)!=8 or any(abs(x-y)>.001 for x,y in zip(chromaticity,srgb)):
                 raise ValueError('untagged nonstandard PNG chromaticity; supply sRGB export')
         return im.size,im.tobytes(),'declared_srgb' if 'srgb' in im.info else 'assumed_srgb'
+
+
+def _rgb(path):
+    return _rgb_bytes(Path(path).read_bytes())
 
 
 def _linear(x):
@@ -165,6 +179,13 @@ def region_color_observation(image_path,region_path,target_hex=None,reference_pa
     """Measure a declared image region; optional target/reference comparisons."""
     size,data,encoding=_rgb(image_path);msize,mask=_mask(region_path)
     _require_size(msize,size)
+    ref=None
+    if reference_path is not None:
+        rsize,ref=_mask(reference_path);_require_size(rsize,size)
+    return _color_metrics(data,mask,encoding,target_hex,ref)
+
+
+def _color_metrics(data,mask,encoding,target_hex=None,reference=None):
     if target_hex is not None and (not isinstance(target_hex,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',target_hex)):
         raise ValueError('target must be explicit sRGB #RRGGBB')
     mean,y,hue,contrast,n=_region(data,mask)
@@ -173,14 +194,67 @@ def region_color_observation(image_path,region_path,target_hex=None,reference_pa
             'mean_relative_luminance':round(y,6),'lightness_p90_minus_p10':contrast,
             'color_encoding':encoding,'scope':'measured_srgb_d65_lab_not_aesthetic_score'}
     if target_hex is not None:
-        reference,_=_lab(*(int(target_hex[i:i+2],16) for i in (1,3,5)))
-        result['target_delta_e76']=round(_delta(mean,reference),6)
-    if reference_path is not None:
-        rsize,rmask=_mask(reference_path);_require_size(rsize,size)
-        ref,*_=_region(data,rmask)
+        target,_=_lab(*(int(target_hex[i:i+2],16) for i in (1,3,5)))
+        result['target_delta_e76']=round(_delta(mean,target),6)
+    if reference is not None:
+        ref,*_=_region(data,reference)
         result['reference_delta_e76']=round(_delta(mean,ref),6)
         result['reference_lightness_difference']=round(mean[0]-ref[0],6)
     return result
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def decision_evidence(decision_path,image_path,annotations_path):
+    """Bind external pixel measurements to one independently replayed DS plan."""
+    # Only this optional mode consumes an installed DS; mask/color stay independent.
+    from ds.cli import parse_json
+    from ds.decision_engine import validate,validate_report
+    decision_raw=Path(decision_path).read_bytes();source=parse_json(decision_raw.decode('utf-8'))
+    if isinstance(source,dict) and 'options' in source:
+        verification=validate_report(source)
+    else:
+        verification=validate(source)
+    if verification['status']=='invalid':raise ValueError('design failed DS validation: '+json.dumps(verification,ensure_ascii=False))
+    plan=source['options'][0] if 'options' in source else source
+    graph=plan.get('relations',{})
+    regions=graph.get('regions',{});palette=graph.get('palette',{})
+    annotations_path=Path(annotations_path);annotations_raw=annotations_path.read_bytes()
+    annotations=parse_json(annotations_raw.decode('utf-8'))
+    if not isinstance(annotations,dict) or not annotations or annotations.keys()-regions.keys():
+        raise ValueError('annotations must name existing decision region IDs')
+    image_raw=Path(image_path).read_bytes();size,data,encoding=_rgb_bytes(image_raw)
+    result={}
+    def read_mask(filename):
+        raw=(annotations_path.parent/filename).read_bytes()
+        msize,mask=_mask_bytes(raw);_require_size(msize,size)
+        return mask,_sha(raw)
+    for rid,entry in annotations.items():
+        if (not isinstance(entry,dict) or set(entry)-{'observed','target'}
+                or 'observed' not in entry or any(not isinstance(v,str) or not v for v in entry.values())):
+            raise ValueError('each region needs observed mask and optional target mask: '+rid)
+        observed,observed_hash=read_mask(entry['observed'])
+        row={'observed_mask_sha256':observed_hash,'observed_area_fraction':observed.count(255)/(size[0]*size[1])}
+        if 'target' in entry:
+            target,target_hash=read_mask(entry['target'])
+            row.update(target_mask_sha256=target_hash,mask=_mask_metrics(size,target,observed))
+        if rid in palette and observed.count(255):
+            row['color']=_color_metrics(data,observed,encoding,palette[rid]['hex'])
+        result[rid]=row
+    separations=[]
+    for link in graph.get('links',[]):
+        a,b=link['from'],link['to']
+        if link['kind']!='separates' or a not in result or b not in result:continue
+        x,y=result[a].get('color'),result[b].get('color')
+        if x is None or y is None:continue
+        separations.append({'from':a,'to':b,'measured_delta_e76':round(_delta(x['mean_lab'],y['mean_lab']),6),
+            'measured_luminance_difference':round(abs(x['mean_relative_luminance']-y['mean_relative_luminance']),6),
+            'target_luminance_difference':link['target_luminance_difference']})
+    return {'decision_sha256':_sha(decision_raw),'image_sha256':_sha(image_raw),'annotation_sha256':_sha(annotations_raw),
+            'design_status':verification['status'],'image_size':list(size),'regions':result,'separations':separations,
+            'image_quality':'not_inspected','scope':'external_pixel_evidence_bound_to_replayed_design_not_aesthetic_score'}
 
 
 def main():
@@ -188,10 +262,12 @@ def main():
     s=p.add_subparsers(dest='kind',required=True)
     m=s.add_parser('mask');m.add_argument('target');m.add_argument('observed');m.add_argument('--protected')
     c=s.add_parser('color');c.add_argument('image');c.add_argument('region');c.add_argument('--target');c.add_argument('--reference')
+    e=s.add_parser('evidence');e.add_argument('decision');e.add_argument('image');e.add_argument('annotations')
     a=p.parse_args()
     try:
-        value=(mask_observation(a.target,a.observed,a.protected) if a.kind=='mask'
-               else region_color_observation(a.image,a.region,a.target,a.reference))
+        if a.kind=='mask':value=mask_observation(a.target,a.observed,a.protected)
+        elif a.kind=='color':value=region_color_observation(a.image,a.region,a.target,a.reference)
+        else:value=decision_evidence(a.decision,a.image,a.annotations)
     except (ValueError,OSError,Image.DecompressionBombError) as exc:
         p.error(str(exc))
     print(json.dumps(value,ensure_ascii=False,allow_nan=False))

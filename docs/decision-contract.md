@@ -1,10 +1,10 @@
-# 审美决策协议 v1
+# 审美决策协议 v2
 
 ## 三种入口
 
 - `ds catalog --templates`：同类人工成图评估由高到低排列。每份模板的技术组合、默认视觉约束、真实载体前提、人工评分及其适用边界可直接查看；它们不是针对当前简报的推荐。 `--template ID` 查看单项。
 - `ds design --template ID [FILE|-]`：明确应用模板，或用 `ds design [FILE|-]` 手动选择视觉技法和约束。没有选择则返回指引。输出仅一个方案，不生成候选或推荐分数。
-- `ds validate FILE|-`：重新验证一个方案或包含该方案的设计报告，不信任旧的验证记号。 `ds catalog --axis AXIS` 或 `--id ID` 仍可查看纯审美技法；`ds catalog --relations` 查看视觉关系字段与取值。
+- `ds validate FILE|-`：从作者记录重放一个方案或恰含一个方案的报告，不信任旧验收记号；拒绝元数据、来源、派生结果漂移。 `ds catalog --axis AXIS` 或 `--id ID` 仍可查看纯审美技法；`ds catalog --relations` 查看视觉关系字段与取值。
 
 ## 输入
 
@@ -33,14 +33,14 @@
 
 ## 输出
 
-单份报告 `kind=aesthetic_decisions`，`options` 恰有一个有效或条件设计对象（无效时为空）。`template` 标识明确选择，`template_modified` 表明视觉约束与原模板不同；不含推荐字段。保留 `author_constraints`、`author_techniques` 和 `author_frame`，不把模板默认冒充作者约束。验证为 valid、conditional 或 invalid。当前出图质量始终是 not_inspected。
+单份报告 `kind=aesthetic_decisions`，`options` 恰有一个有效或条件设计对象（无效时为空）。`template` 标识明确选择，`template_modified` 表明视觉约束与原模板不同；不含推荐字段。保留 `author_constraints`、`author_techniques` 和 `author_frame`，其中 author_frame 记录明确选定的模板 ID（仅模板选择时），不把模板默认冒充作者约束。协议版本2，新旧版本不混用；从原简报重新生成旧报告。重放验证当前声明来源与整个输出的自洽性，不是历史作者身份认证。验证为 valid、conditional 或 invalid。当前出图质量始终是 not_inspected。
 
 模板目录的 `review` 为已有样图的暂定人工观察，五项各20分（视觉焦点、构成、光色、形体、质感）；不是跨类型通用预测。只有确实观察过的方案才可登记分数；样本量、版本不明和弱点一起呈现。
 
 
 ## 统一视觉关系（relations）
 
-所有 ID 为创作者指定的抽象视觉区域/光源标识，不解析其名称。以下五项均为可选；有区域时明确一个 primary。可参考 `examples/visual-relations.json`。
+所有 ID 为创作者指定的抽象视觉区域/光源标识，不解析其名称。以下五项均为可选；有区域时明确一个 primary。区域已知轴向距离时，与 near/mid/far 的先后次序不能矛盾。可参考 `examples/visual-relations.json`。
 
 | 字段 | 作用 |
 |---|---|
@@ -56,8 +56,10 @@
 - surface：reflectance（matte/glossy/mirror/mixed）、transmission（opaque/translucent/transparent）、texture 布尔值、normal（相机坐标右、上、向镜头的非零方向向量）、roughness/transmission_factor 可选 0–1。法线归一化只用于已明确的几何关系。
 - light effects：每个条目 `region` + `kind`（diffuse/specular/transmission/rim），可选 direct 布尔、coverage（接收区内目标覆盖份额0–1）、strength（局部非负相对设计强度）。source strength 与局部 strength 分开、无实测光功率含义。缺少方向允许保留角色，但不会推测定向物理光。只有给出定向光、真实法线与 direct=true 时，才计算几何入射余弦与理想镜面朝向；间接光不套用直射余弦。显式不透光与透射矛盾；镜面或软硬影缘的合理创作偏差提示而不强制限制。
 - shadows：由明确源向量与给定接收面法线形成平面切向提示，未知平面或无方向则不宣称投影角度、像素或影长。
-- 链路：独立同类动线可以共存；用 technique 绑定具体角色，points 可直接给出归一化路点；明确引导路线不能所有路点重合。实际已有框、已保护细部、局部色块和图底关系共同复核。能够直接从声明关系确认的载体（弧线、框架、层次、材质等）与原 available 合并；如果作者明确否定，返回矛盾而不是覆盖。
+- 链路：独立同类动线可以共存；用 technique 绑定具体角色，points 可直接给出归一化路点；明确引导路线不能所有路点重合。实际已有框、已保护细部、局部色块和图底关系共同复核；主区已知纵向范围在宽度未知时依然约束明确细部 y 坐标。能够直接从声明关系确认的载体（弧线、框架、层次、材质等）与原 available 合并；如果作者明确否定，返回矛盾而不是覆盖。
 
 输出保留 `author_relations` 与 `relations`，后者集中提供 geometry（框来源、边距、形状比例）、regions/layers、read_order、attention_weights/detail_weights、focus_targets、palette/color_areas/detail_color_areas、links、lights、按区域 illumination 与 shadows。validate 独立重验作者关系、明确视觉锁、载体及所有导出推导，不相信旧 validation 字段。模板仍只明确选用，关系改动不继承历史评分。
+
+三角要求三点非共线，放射要求不同方向的引导关系汇入主区，闭环要求返回路径或有向回读闭环，S 形要求路径反折证据。通用载体仅能支持条件设计；不凭空补坐标、路径或实体。其他技法以明确载体、设计目标和对应数值推导为准，不声称独立成图算法。
 
 在实际图像外部生成、观察并复核，DS 仍不编写生图提示词，不生成图，不宣称实际图片达到设计或给质量预测分。
