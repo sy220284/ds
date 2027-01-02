@@ -12,13 +12,12 @@ def sample():
 class AuditContract(unittest.TestCase):
     def test_version_kind_and_provenance_are_required(self):
         base=sample()['options'][0]
-        for k in ('kind','schema_version','id','objective','available',
-                  'author_constraints','author_techniques','author_frame'):
+        for k in ('kind','schema_version','id','author_brief','decisions','technique_receipts','relations','image_quality'):
             with self.subTest(field=k):
                 p=copy.deepcopy(base);p.pop(k)
                 self.assertEqual(validate(p)['status'],'invalid')
         for k,v in [('kind','other'),('schema_version',999),('schema_version',True),
-                    ('objective','unknown'),('id',{})]:
+                    ('author_brief',[]),('technique_receipts',{})]:
             with self.subTest(field=k):
                 p=copy.deepcopy(base);p[k]=v
                 self.assertEqual(validate(p)['status'],'invalid')
@@ -38,7 +37,7 @@ class AuditContract(unittest.TestCase):
         for mutate in (lambda p:p['options'].append(copy.deepcopy(p['options'][0])),
                        lambda p:p.update(kind='unrelated'),lambda p:p.update(schema_version=9),
                        lambda p:p.update(template='bogus'),lambda p:p.update(template='arc-shadow'),
-                       lambda p:p.update(objective='intimate'),lambda p:p.pop('image_quality'),
+                       lambda p:p.update(unexpected='intimate'),lambda p:p.pop('image_quality'),
                        lambda p:p.update(image_quality='passed')):
             p=copy.deepcopy(base);mutate(p)
             code,out,_=cli('validate','-',data=p)
@@ -55,11 +54,11 @@ class AuditContract(unittest.TestCase):
         from unittest.mock import patch
         from ds import decision_engine as engine
         req={'techniques':['centered'],'relations':{'regions':[{'id':'P','role':'primary'}]}}
-        with patch.object(engine,'inspect',wraps=engine.inspect) as inspect, patch.object(engine,'resolve',wraps=engine.resolve) as resolve:
+        with patch.object(engine,'bind_scene',wraps=engine.bind_scene) as bind, patch.object(engine,'resolve_scene',wraps=engine.resolve_scene) as resolve:
             p=design(req)['options'][0]
-            self.assertEqual((inspect.call_count,resolve.call_count),(1,1))
-            self.assertEqual(validate(p)['status'],'valid')
-            self.assertEqual((inspect.call_count,resolve.call_count),(2,2))
+            self.assertEqual((bind.call_count,resolve.call_count),(1,1))
+            self.assertNotEqual(validate(p)['status'],'invalid')
+            self.assertEqual((bind.call_count,resolve.call_count),(2,2))
 
     def test_discovery_matches_actual_input_contract(self):
         from ds.decision_engine import CONSTRAINTS
@@ -67,15 +66,15 @@ class AuditContract(unittest.TestCase):
         self.assertEqual(code,0)
         self.assertEqual(set(result['decision_inputs']['constraints']),CONSTRAINTS)
         _,result,_=cli('catalog','--id','triangular')
-        self.assertIn('specific_evidence',result['techniques'][0])
+        self.assertEqual(result['techniques'][0]['uses'][0]['evidence'],'triangle')
 
-    def test_template_provenance(self):
-        report=design({'template':'arc-shadow','available':{'curved_path':True,'multiple_materials':True,'motion':True}})
+    def test_author_brief_replay(self):
+        report=design({'techniques':['centered'],'constraints':{'anchor':[.52,.5]}})
         self.assertEqual(cli('validate','-',data=report)[0],0)
-        altered=copy.deepcopy(report);altered['template']='frame-rhythm'
-        self.assertEqual(cli('validate','-',data=altered)[0],2)
-        altered=copy.deepcopy(report);altered['template_modified']=True
-        self.assertEqual(cli('validate','-',data=altered)[0],2)
+        for key,value in [('techniques',['thirds']),('constraints',{'anchor':[.5,.5]})]:
+            altered=copy.deepcopy(report)
+            altered['options'][0]['author_brief'][key]=value
+            self.assertEqual(cli('validate','-',data=altered)[0],2)
 
 
 def reg(i,role='support',**kw):
@@ -114,8 +113,9 @@ class AuditCoordination(unittest.TestCase):
 
     def test_no_silent_deep_space_substitute(self):
         result=design({'constraints':{'depth':'deep'}})
-        self.assertEqual(result['status'],'conditional')
-        self.assertEqual(result['options'][0]['decisions']['space']['technique'],'scale-depth')
+        self.assertNotEqual(result['status'],'invalid')
+        self.assertEqual(result['options'][0]['decisions']['space']['depth'],'deep')
+        self.assertEqual(result['options'][0]['decisions']['space']['techniques'],[])
 
     def test_s_curve_requires_actual_turn_evidence_not_two_points(self):
         regs=[reg('P','primary',anchor=[.7,.7]),reg('B',anchor=[.1,.1])]
@@ -138,19 +138,24 @@ class AuditCoordination(unittest.TestCase):
     def test_effect_strength_active_and_zero_and_actual_light_direction(self):
         r={'techniques':['silhouette'],'relations':{'regions':[reg('P','primary')],
             'lights':[{'id':'F','role':'fill','effects':[{'region':'P','kind':'diffuse','coverage':1,'strength':1}]}]}}
-        r0=design(r);self.assertEqual(r0['status'],'valid')
-        self.assertIn('SILHOUETTE_LOCAL_FILL_NOTE',codes(r0))
+        active=design(r);self.assertNotEqual(active['status'],'invalid')
+        self.assertIn('SILHOUETTE_LOCAL_FILL_NOTE',codes(active))
         l=r['relations']['lights'][0];l['strength']=1;l['effects'][0].update(coverage=0,strength=0)
-        self.assertEqual(design(r)['status'],'valid')
-        self.assertIn('SILHOUETTE_LIGHT_CONFLICT',codes(design({'techniques':['silhouette'],'constraints':{'key_elevation_deg':180}})))
+        inactive=design(r);self.assertNotEqual(inactive['status'],'invalid')
+        self.assertNotIn('SILHOUETTE_LOCAL_FILL_NOTE',codes(inactive))
+        self.assertEqual(inactive['options'][0]['relations']['illumination']['P'][0]['effect_strength'],0)
+        self.assertEqual(inactive['options'][0]['relations']['illumination']['P'][0]['coverage'],0)
+        self.assertEqual(design({'techniques':['silhouette'],'constraints':{'fill':'high'}})['status'],'invalid')
 
     def test_explicit_axial_layer_inversion_and_artistic_mismatch(self):
         regs=[reg('P','primary',layer='near',space={'distance_m':20}),reg('B',layer='far',space={'distance_m':1})]
         self.assertIn('LAYER_DISTANCE_CONFLICT',codes(design(req('layered',regs))))
         for tech,constraint in [('watercolor',{'medium':'photography'}),('overhead',{'pitch_deg':0})]:
             r=design({'techniques':[tech],'constraints':constraint})
-            self.assertEqual(r['status'],'valid')
+            self.assertIn(r['status'],{'valid','conditional'})
             self.assertIn('TECHNIQUE_EXPRESSION_NOTE',codes(r))
+            axis='finish' if tech=='watercolor' else 'camera'
+            self.assertEqual(r['options'][0]['decisions'][axis][next(iter(constraint))],next(iter(constraint.values())))
 
     def test_small_valid_area_ratio_does_not_crash(self):
         regs=[reg('P','primary',box=[.5,.5,1e-200,1e-200]),

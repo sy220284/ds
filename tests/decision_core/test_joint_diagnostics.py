@@ -7,10 +7,10 @@ from ds.decision_catalog import catalog
 class JointDiagnostics(unittest.TestCase):
     def check(self, req):
         out=design(req)
-        self.assertEqual(out['status'],'valid',out)
+        self.assertIn(out['status'],{'valid','conditional'},out)
         plan=out['options'][0]
         self.assertEqual(validate(plan),plan['validation'])
-        self.assertEqual(plan['author_relations'],req['relations'])
+        self.assertEqual(plan['author_brief'],req)
         return plan['validation']['issues']
 
     def test_author_mix_diagnoses_only_comparable_explicit_dominant_targets(self):
@@ -98,9 +98,9 @@ class JointDiagnostics(unittest.TestCase):
         self.assertIn('entry',item['message'])
         self.assertIn('main',item['message'])
 
-    def test_catalog_composition_responsibilities_reuse_validation_groups(self):
+    def test_catalog_composition_responsibilities_distinguish_roles(self):
         rows=catalog('composition')
-        self.assertEqual({r['responsibility'] for r in rows},
-                         {'anchor','balance','space','path','skeleton','frame','separation','rhythm'})
-        self.assertEqual(catalog(identity='leading-lines')[0]['responsibility'],'path')
-        self.assertNotIn('responsibility',catalog(identity='side-light')[0])
+        roles={u['role'] for r in rows for u in r['uses']}
+        self.assertTrue({'anchor','balance','space','path','skeleton','frame','separation','rhythm'}<=roles)
+        self.assertEqual(catalog(identity='leading-lines')[0]['uses'][0]['role'],'path')
+        self.assertEqual(catalog(identity='side-light')[0]['uses'][0]['role'],'key_direction')

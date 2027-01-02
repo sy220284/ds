@@ -23,11 +23,11 @@ class DecisionContract(unittest.TestCase):
         x=out['options'][0]
         self.assertEqual(set(x['decisions']),{'hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion'})
         self.assertEqual(x['decisions']['composition']['aspect_ratio'],'9:16')
-        self.assertEqual(x['decisions']['composition']['framing'],'full')
-        self.assertGreaterEqual(x['decisions']['composition']['visible_height'],.66)
+        self.assertIsNone(x['decisions']['composition'].get('framing'))
+        self.assertIsNone(x['decisions']['composition'].get('visible_height'))
         self.assertTrue(x['decisions']['composition']['no_crop'])
         self.assertNotIn('prompt',x)
-        self.assertEqual(x['validation']['status'],'valid')
+        self.assertEqual(x['validation']['status'],'conditional')
         self.assertEqual(out['image_quality'],'not_inspected')
 
     def test_camera_height_and_pitch_are_independent_and_author_controls_win(self):
@@ -55,9 +55,9 @@ class DecisionContract(unittest.TestCase):
         req={'objective':'dramatic','techniques':['silhouette']}
         code,out,err=cli('design','-',data=req);self.assertEqual(code,0,(out,err))
         for option in out['options']:
-            light=option['decisions']['lighting'];self.assertEqual(light['technique'],'silhouette')
-            self.assertGreater(abs(light['key_azimuth_deg']),90)
-            self.assertIn(light['fill'],('none','low'))
+            light=option['decisions']['lighting'];self.assertIn('silhouette',light['techniques'])
+            self.assertIsNone(light.get('key_azimuth_deg'))
+            self.assertIsNone(light.get('fill'))
         req['constraints']={'key_azimuth_deg':0,'fill':'high'}
         code,out,err=cli('design','-',data=req);self.assertEqual(code,2,(out,err))
         self.assertIn('SILHOUETTE_LIGHT_CONFLICT',{x['code'] for x in out['issues']})
@@ -78,7 +78,12 @@ class DecisionContract(unittest.TestCase):
             self.assertIn('leading_line',str(option['validation']['issues']))
         req['available']={'leading_line':True}
         code,out,err=cli('design','-',data=req);self.assertEqual(code,0,(out,err))
-        self.assertTrue(all(x['validation']['status']=='valid' for x in out['options']))
+        self.assertEqual(out['status'],'conditional')
+        req['relations']={'regions':[{'id':'p','role':'primary','anchor':[.6,.5]},{'id':'a','role':'support','anchor':[.2,.6]}],
+                          'links':[{'from':'a','to':'p','kind':'leads-to','points':[[.2,.6],[.6,.5]]}]}
+        code,out,err=cli('design','-',data=req);self.assertEqual(code,0,(out,err))
+        self.assertEqual(out['status'],'valid')
+        del req['relations']
         req['available']['leading_line']=False
         code,out,err=cli('design','-',data=req);self.assertEqual(code,2,(out,err))
 
@@ -86,7 +91,7 @@ class DecisionContract(unittest.TestCase):
         _,out,_=cli('design','-',data={'techniques':['silhouette']})
         opt=out['options'][0]
         code,validation,err=cli('validate','-',data=opt)
-        self.assertEqual(code,0,(validation,err));self.assertEqual(validation['status'],'valid')
+        self.assertEqual(code,0,(validation,err));self.assertEqual(validation['status'],out['status'])
         opt['decisions']['lighting']['key_azimuth_deg']=0
         code,validation,err=cli('validate','-',data=opt)
         self.assertEqual(code,2,(validation,err));self.assertEqual(validation['status'],'invalid')
@@ -112,48 +117,51 @@ class DecisionContract(unittest.TestCase):
     def test_more_specific_constraints_are_not_silently_replaced(self):
         req={'techniques':['centered'],'constraints':{'anchor':[.75,.5]}}
         code,out,err=cli('design','-',data=req)
-        self.assertEqual(code,2,(out,err));self.assertIn('COMPOSITION_ANCHOR_CONFLICT',{x['code'] for x in out['issues']})
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['composition']['anchor'],[.75,.5])
+        self.assertTrue(any(i['severity']=='warning' for i in out['options'][0]['validation']['issues']))
 
 
     def test_complementary_geometric_mechanisms_can_coexist(self):
         req={'techniques':['thirds','leading-lines','negative-space'], 'available':{'leading_line':True}}
         code,out,err=cli('design','-',data=req);self.assertEqual(code,0,(out,err))
         for opt in out['options']:
-            comp=opt['decisions']['composition']; self.assertEqual(comp['technique'],'thirds')
-            self.assertEqual({x['technique'] for x in comp['supports']},{'leading-lines','negative-space'})
-            self.assertEqual(opt['validation']['status'],'valid')
+            comp=opt['decisions']['composition']
+            self.assertEqual(set(comp['techniques']),{'thirds','leading-lines','negative-space'})
+            self.assertIn(opt['validation']['status'],{'valid','conditional'})
         code,out,err=cli('design','-',data={'techniques':['thirds','centered']})
-        self.assertEqual(code,2,(out,err)); self.assertIn('COMPETING_DECISIONS',{i['code'] for i in out['issues']})
+        self.assertEqual(code,0,(out,err));self.assertEqual(set(out['options'][0]['decisions']['composition']['techniques']),{'thirds','centered'})
 
     def test_explicit_media_and_projection_never_claim_physical_capture(self):
         code,out,err=cli('design','-',data={'constraints':{'medium':'cg','projection':'isometric'}})
         self.assertEqual(code,0,(out,err))
         for opt in out['options']:
             d=opt['decisions'];self.assertEqual(d['finish']['medium'],'cg')
-            self.assertEqual(d['finish']['technique'],'cg-render')
+            self.assertEqual(d['finish']['techniques'],[])
             self.assertEqual(d['camera']['projection'],'isometric')
             self.assertNotIn('focal_mm',d['camera'])
         code,out,err=cli('design','-',data={'constraints':{'projection':'fisheye'}})
-        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['camera']['technique'],'fisheye')
-        self.assertEqual(out['options'][0]['decisions']['camera']['focal_scope'],'equivalent_view_angle_design')
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['camera']['projection'],'fisheye')
+        self.assertEqual(out['options'][0]['decisions']['camera']['techniques'],[])
+        self.assertIsNone(out['options'][0]['decisions']['camera'].get('focal_mm'))
 
     def test_explicit_frame_and_aspect_are_revalidated_after_export(self):
         _,out,_=cli('design','-',data={'framing':'full','aspect_ratio':'4:5'})
         opt=out['options'][0];opt['decisions']['composition']['aspect_ratio']='16:9'
         code,val,err=cli('validate','-',data=opt);self.assertEqual(code,2,(val,err))
-        self.assertIn('AUTHOR_CONSTRAINT_CHANGED',{x['code'] for x in val['issues']})
+        self.assertIn('DECISION_RESULT_DRIFT',{x['code'] for x in val['issues']})
 
     def test_incompatible_explicit_camera_technique_is_not_relabelled(self):
         code,out,err=cli('design','-',data={'techniques':['orthographic'],'constraints':{'projection':'perspective'}})
         self.assertEqual(code,2,(out,err));self.assertIn('TECHNIQUE_CONFLICT',{r['code'] for r in out['issues']})
         code,out,err=cli('design','-',data={'techniques':['side-light'],'constraints':{'key_azimuth_deg':0}})
-        self.assertEqual(code,2,(out,err));self.assertIn('LIGHT_DIRECTION_CONFLICT',{r['code'] for r in out['issues']})
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['lighting']['key_azimuth_deg'],0)
+        self.assertTrue(any(r['severity']=='warning' for r in out['options'][0]['validation']['issues']))
 
     def test_validate_does_not_trust_inserted_content_fields(self):
         _,out,_=cli('design','-',data={'techniques':['thirds']});opt=out['options'][0]
         opt['prompt']='不属于设计'
         code,val,err=cli('validate','-',data=opt);self.assertEqual(code,2,(val,err))
-        self.assertIn('UNKNOWN_DECISION_FIELD',{r['code'] for r in val['issues']})
+        self.assertIn('DECISION_RESULT_DRIFT',{r['code'] for r in val['issues']})
 
     def test_objective_does_not_invent_a_recommendation(self):
         for objective in ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental'):
@@ -174,9 +182,10 @@ class DecisionContract(unittest.TestCase):
 
     def test_priority_and_near_framing_preserve_manual_geometry(self):
         code,out,err=cli('design','-',data={'objective':'environment-led','constraints':{'priority':'dominant'}})
-        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['composition']['framing'],'full')
+        self.assertEqual(code,0,(out,err));self.assertIsNone(out['options'][0]['decisions']['composition'].get('framing'))
         code,out,err=cli('design','-',data={'objective':'dynamic','framing':'close'})
-        self.assertEqual(code,0,(out,err));self.assertGreaterEqual(out['options'][0]['decisions']['camera'].get('focal_mm',50),40)
+        self.assertEqual(code,0,(out,err));self.assertIsNone(out['options'][0]['decisions']['camera'].get('focal_mm'))
+        self.assertEqual(out['options'][0]['decisions']['composition']['framing'],'close')
         self.assertEqual(len(out['options']),1)
 
     def test_silhouette_and_explicit_front_surface_detail_conflict(self):
@@ -189,30 +198,39 @@ class DecisionContract(unittest.TestCase):
 
     def test_explicit_volume_light_requires_actual_carrier(self):
         code,out,err=cli('design','-',data={'objective':'dramatic','techniques':['volume-light'],'available':{'scattering_medium':True}})
-        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['lighting']['technique'],'volume-light')
-        self.assertEqual(out['status'],'valid')
+        self.assertEqual(code,0,(out,err));self.assertIn('volume-light',out['options'][0]['decisions']['lighting']['techniques'])
+        self.assertEqual(out['status'],'conditional')
 
-    def test_geometric_decisions_are_actionable_coordinates_not_just_names(self):
-        rc,out,err=cli('design','-',data={'techniques':['thirds','diagonal']})
+    def test_geometric_decisions_project_known_geometry_and_replay(self):
+        req={'aspect_ratio':'1:1','techniques':['thirds','diagonal'],'framing':'full',
+             'relations':{'regions':[{'id':'p','role':'primary','shape_ratio':.5}]}}
+        rc,out,err=cli('design','-',data=req)
         self.assertEqual(rc,0,(out,err))
-        option=out['options'][0];comp=option['decisions']['composition']
+        option=out['options'][0];comp=option['decisions']['composition'];geo=option['relations']['geometry']
+        self.assertEqual(set(comp['techniques']),{'thirds','diagonal'})
+        self.assertEqual(comp['anchor'],geo['anchor'])
+        self.assertEqual(comp['primary_box'],geo['primary_box'])
+        self.assertIsNotNone(geo['primary_box'])
+        self.assertAlmostEqual(geo['primary_box'][2]/geo['primary_box'][3],.5)
         guides={g['technique']:g for g in comp['geometry']}
         self.assertEqual(guides['thirds']['vertical_guides'],[1/3,2/3])
         self.assertEqual(len(guides['diagonal']['line_segments']),1)
         self.assertEqual(guides['thirds']['scope'],'design_guide_not_measured_scene')
         self.assertEqual(guides['diagonal']['main_anchor'],comp['anchor'])
-        altered=json.loads(json.dumps(option));altered['decisions']['composition']['geometry'][0]['vertical_guides']=[.5]
+        edited=json.loads(json.dumps(option));edited['decisions']['composition']['geometry'][0]['line_segments']=[]
+        rc,val,err=cli('validate','-',data=edited);self.assertEqual(rc,2,(val,err))
+        self.assertIn('DECISION_RESULT_DRIFT',{i['code'] for i in val['issues']})
+        altered=json.loads(json.dumps(option));altered['relations']['geometry']['anchor']=[.5,.5]
         rc,val,err=cli('validate','-',data=altered);self.assertEqual(rc,2,(val,err))
-        self.assertIn('GEOMETRY_GUIDE_DRIFT',{i['code'] for i in val['issues']})
+        self.assertIn('RELATION_RESULT_DRIFT',{i['code'] for i in val['issues']})
 
     def test_light_and_color_decisions_share_explicit_relative_design_intent(self):
         rc,out,err=cli('design','-',data={'constraints':{'key_azimuth_deg':90,'key_elevation_deg':0}})
         self.assertEqual(rc,0,(out,err));d=out['options'][0]['decisions']
         self.assertAlmostEqual(d['lighting']['key_vector'][0],1)
         self.assertAlmostEqual(d['lighting']['key_vector'][2],0)
-        self.assertAlmostEqual(sum(d['hierarchy']['weight_targets'].values()),1)
-        self.assertAlmostEqual(sum(d['color']['weight_targets'].values()),1)
-        self.assertEqual(d['color']['weight_scope'],'design_distribution_not_measured_area')
+        self.assertFalse(d['hierarchy'].get('weight_targets'))
+        self.assertFalse(d['color'].get('weight_targets'))
 
     def test_full_bounding_box_can_still_contain_negative_shape(self):
         rc,out,err=cli('design','-',data={'techniques':['negative-space'],'constraints':{'primary_box':[0,0,1,1]}})

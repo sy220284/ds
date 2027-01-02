@@ -11,11 +11,9 @@ def _finite(fn):
         return None
 
 
-def known_anchors(regions,coords,author_constraints):
-    """Explicit coordinates, including the primary position authored globally."""
-    return {k:coords[k]['anchor'] if ('anchor' in r or 'box' in r
-                or (r['role']=='primary' and ('anchor' in author_constraints or 'primary_box' in author_constraints))) else None
-            for k,r in regions.items()}
+def known_anchors(coords):
+    """Only authored coordinate facts, not guide/technique targets."""
+    return {k:r['anchor'] if r.get('anchor_source')=='author' else None for k,r in coords.items()}
 
 
 def _coverage(source, target):
@@ -28,10 +26,10 @@ def _coverage(source, target):
     return math.prod(fractions),all(math.isclose(f,1,abs_tol=1e-10) for f in fractions)
 
 
-def measure_links(regions, coords, links, aspect, author_constraints):
+def measure_links(regions, coords, links, aspect):
     """Return index-aligned derived measurements for explicitly authored links."""
     results=[{} for _ in links]
-    anchors=known_anchors(regions,coords,author_constraints)
+    anchors=known_anchors(coords)
     incoming=defaultdict(list);outgoing=defaultdict(list)
     for i,l in enumerate(links):
         a,b=l['from'],l['to'];kind=l['kind']

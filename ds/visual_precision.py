@@ -115,7 +115,8 @@ def effect_active(light,effect):
             all(hop.get('factor',1)!=0 for hop in effect.get('path',[])))
 
 
-def inspect_precision(relations, regions):
+def inspect_precision(facts):
+    regions=facts.regions
     """Run after core references and object shapes have been checked."""
     issues=[]
     def add(code,path,msg,severity='error'):
@@ -132,14 +133,14 @@ def inspect_precision(relations, regions):
             if not _valid(value[k],fields[k]):
                 add('INVALID_PRECISION',path+'.'+k,'不符合字段类型或单位：'+str(fields[k]));valid=False
         return valid
-    for k in ROOT_EXTRA & relations.keys():check(relations[k],k,k)
+    for k in ROOT_EXTRA:check(getattr(facts,k),k,k)
     for rid,r in regions.items():
         for k in (REGION_EXTRA-{'attention'}) & r.keys():check(r[k],'region.'+k,'regions.'+rid+'.'+k)
         if 'attention' in r:check(r['attention'],'region.attention','regions.'+rid+'.attention')
         for k in ('color','surface'):
             if k in r:check(r[k],'region.'+k,'regions.'+rid+'.'+k,embedded=True)
-    for i,l in enumerate(relations.get('links',[])):check(l,'link',f'links.{i}',embedded=True)
-    for i,l in enumerate(relations.get('lights',[])):
+    for i,l in enumerate(facts.links):check(l,'link',f'links.{i}',embedded=True)
+    for i,l in enumerate(facts.lights.values()):
         check(l,'light',f'lights.{i}',embedded=True)
         for j,e in enumerate(l.get('effects',[])):
             path=f'lights.{i}.effects.{j}'
@@ -152,11 +153,11 @@ def inspect_precision(relations, regions):
                           region.get('surface',{}).get('transmission')=='opaque'):
                         add('OPAQUE_TRANSMISSION_CONFLICT',path+f'.path.{k}','明示不透光载体不能承担透射路径。')
                 if e.get('direct') is True:add('INDIRECT_PATH_CONFLICT',path,'经反射/透射/散射的路径不是未经介质的直接光。')
-    for i,s in enumerate(relations.get('shadows',[])):check(s,'shadow',f'shadows.{i}',embedded=True)
+    for i,s in enumerate(facts.shadows):check(s,'shadow',f'shadows.{i}',embedded=True)
     if any(x['severity']=='error' for x in issues):return issues
-    mix=relations.get('attention_mix',{})
+    mix=facts.attention_mix
     if mix and not any(mix.values()):add('EMPTY_ATTENTION_MIX','attention_mix','至少一个视觉分量的权重须为正数。')
-    opt=relations.get('optics',{})
+    opt=facts.optics
     for rid,r in regions.items():
         surf=r.get('surface',{})
         if surf.get('texture') is False and 'texture_period_mm' in surf:
@@ -175,18 +176,28 @@ def inspect_precision(relations, regions):
     p=_distance(primary.get('space',{}))
     if p is not None and 'distance_m' in opt and not math.isclose(p,opt['distance_m'],rel_tol=1e-8):
         add('CAMERA_DISTANCE_CONFLICT','optics.distance_m','相机轴向主体距离与区域已声明距离不同。')
+    facts.axis_distances={rid:_distance(r.get('space',{}),opt.get('distance_m') if r['role']=='primary' else None) for rid,r in regions.items()}
+    facts.optical_distances={rid:r.get('focus_detail',{}).get('optical_distance_m',facts.axis_distances[rid]) for rid,r in regions.items()}
+    planes=opt.get('focus_planes_m',[])
+    for rid,r in regions.items():
+        idx=r.get('focus_detail',{}).get('plane_index')
+        od=facts.optical_distances[rid]
+        if idx is None and od is not None:
+            matches=[i for i,p in enumerate(planes) if math.isclose(p,od,rel_tol=1e-8)]
+            if len(matches)==1:idx=matches[0]
+        facts.focus_planes[rid]=idx if idx is not None and idx<len(planes) else None
     by_layer={k:[] for k in ('near','mid','far')}
     for rid,r in regions.items():
-        d=_distance(r.get('space',{}),opt.get('distance_m') if r['role']=='primary' else None)
+        d=facts.axis_distances[rid]
         if 'layer' in r and d is not None:by_layer[r['layer']].append((d,rid))
     known=[rows for rows in by_layer.values() if rows]
     for front,back in zip(known,known[1:]):
         a,ra=max(front);b,rb=min(back)
         if a>b:add('LAYER_DISTANCE_CONFLICT','regions.'+ra+'.space',
                    f'已声明前层 {ra} 的轴向距离远于后层 {rb}。')
-    for i,l in enumerate(relations.get('links',[])):
+    for i,l in enumerate(facts.links):
         if l['kind']!='occludes':continue
-        a,b=(_distance(regions[q].get('space',{})) for q in (l['from'],l['to']))
+        a,b=(facts.axis_distances[q] for q in (l['from'],l['to']))
         if a is not None and b is not None and a>b:
             add('OCCLUSION_DISTANCE_CONFLICT',f'links.{i}','明确远于接收区的轴向位置不能遮挡近层。')
     return issues
@@ -201,7 +212,7 @@ def _distance(s,fallback=None):
 def _finite_calc(fn):
     try:
         v=fn()
-        return round(v,10) if number(v) else None
+        return (round(v,10) or v) if number(v) else None
     except (OverflowError,ZeroDivisionError,ValueError):
         return None
 
@@ -259,10 +270,10 @@ SPACE_CONTROLS={
 }
 
 
-def space_evidence(technique,regions,coords,space,texture,links,aspect,author_constraints):
+def space_evidence(technique,regions,coords,space,texture,links,aspect):
     controls=SPACE_CONTROLS.get(technique)
     if controls is None:return None
-    anchors=known_anchors(regions,coords,author_constraints)
+    anchors=known_anchors(coords)
     observations={}
     for rid in regions:
         data={**space[rid],**texture[rid],'anchor':anchors[rid],'box':coords[rid]['box']}
@@ -289,28 +300,28 @@ def space_evidence(technique,regions,coords,space,texture,links,aspect,author_co
             'scope':'declared_spatial_targets_and_geometry_not_rendered_depth'}
 
 
-def resolve_precision(relations, decisions, coords, palette, links, aspect, author_constraints):
+def resolve_precision(facts, decisions, coords, palette, links, aspect):
     """Derive geometry/optics and preserve local target parameters separately."""
-    regions={r['id']:r for r in relations.get('regions',[])}
-    opt=relations.get('optics',{});tone=relations.get('tone',{});exp=relations.get('exposure',{})
-    mix=relations.get('attention_mix',{})
+    regions=facts.regions
+    opt=facts.optics;tone=facts.tone;exp=facts.exposure
+    mix=facts.attention_mix
     primary=next((r for r in regions.values() if r['role']=='primary'),{})
-    dist=_distance(primary.get('space',{}),opt.get('distance_m'))
-    focal=opt.get('focal_mm');sensor=opt.get('sensor_mm');projection=decisions['camera']['projection']
-    physical=projection=='perspective' and focal is not None
+    dist=facts.axis_distances.get(primary.get('id'),opt.get('distance_m'))
+    focal=opt.get('focal_mm');sensor=opt.get('sensor_mm');projection=decisions['camera'].get('projection')
+    physical=projection in (None,'perspective') and focal is not None
     camera={**deepcopy(opt),'horizontal_fov_deg':None,'vertical_fov_deg':None,'primary_distance_m':dist,
             'model':'rectilinear_thin_lens_approximation' if physical else 'unbound_or_nonrectilinear',
             'exposure':deepcopy(exp),'equivalent_view_angle_mm':decisions['camera'].get('focal_mm')}
     if physical and sensor:
         camera.update(horizontal_fov_deg=_finite_calc(lambda:math.degrees(2*math.atan((sensor[0]/2)/focal))),
                       vertical_fov_deg=_finite_calc(lambda:math.degrees(2*math.atan((sensor[1]/2)/focal))),
-                      diagonal_equivalent_mm=equivalent_focal(opt),
+                      diagonal_equivalent_mm=facts.equivalent_focal_mm,
                       sensor_aspect=_finite_calc(lambda:sensor[0]/sensor[1]))
     hierarchy={};space={};focus={};color={};texture={};finish={};motion={}
     focusplanes=opt.get('focus_planes_m',[])
     for rid,r in regions.items():
         box=coords[rid]['box'];a=r.get('attention',{});s=r.get('space',{});local=r.get('focus_detail',{})
-        d=_distance(s,dist if r is primary else None)
+        d=facts.axis_distances[rid]
         weighted=None
         active={k:w for k,w in mix.items() if w>0}
         if active and all(k in a for k in active):
@@ -322,11 +333,11 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect, auth
         projected_extent=_finite_calc(lambda:s['extent_m']*1000*magnification) if magnification is not None and 'extent_m' in s else None
         space[rid]={**deepcopy(s),'distance_m':d,'distance_relative_to_primary':_finite_calc(lambda:d/dist) if d is not None and dist is not None else None,
                     'projected_extent_mm':projected_extent,'projection_scope':'frontoparallel_thin_lens_approximation'}
-        idx=local.get('plane_index');fd=focusplanes[idx] if idx is not None and idx<len(focusplanes) else opt.get('focus_m') if idx is None else None
-        od=local.get('optical_distance_m',d)
+        idx=facts.focus_planes[rid];od=facts.optical_distances[rid]
+        fd=focusplanes[idx] if idx is not None else opt.get('focus_m') if not focusplanes else focusplanes[0] if len(focusplanes)==1 else None
         # A tilted plane changes the local intersection; never use global
         # distance as if a tilted plane were an ordinary frontoparallel focus.
-        tilted=decisions['focus']['focus']=='tilted-plane' or 'focus_plane_normal' in opt
+        tilted=decisions['focus'].get('focus')=='tilted-plane' or 'focus_plane_normal' in opt
         normal=opt.get('focus_plane_normal');position=s.get('position_m');plane_known=False
         if normal and position and fd is not None and normal[2]!=0:
             # N·(position - plane point [0,0,fd]) = 0; obtain local axial depth.
@@ -338,7 +349,7 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect, auth
             # |c| = f²/N * |D-S| / (D*(S-f)); all distances in mm.
             if od>focal/1000 and fd>focal/1000:
                 blur=_finite_calc(lambda:(focal/opt['f_number'])*((focal/1000)/(fd-focal/1000))*abs(1-fd/od))
-        focus[rid]={**deepcopy(local),'distance_m':od,'focus_distance_m':fd,'defocus_mm':blur,
+        focus[rid]={**deepcopy(local),'plane_index':local.get('plane_index',idx),'distance_m':od,'focus_distance_m':fd,'defocus_mm':blur,
                     'within_circle_target':blur<=opt['circle_mm'] if blur is not None and 'circle_mm' in opt else None,
                     'scope':'thin_lens_approximation_not_pixel_blur'}
         c=r.get('color',{});p=palette.get(rid,{})
@@ -363,7 +374,7 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect, auth
                      'relative_blur_vector':_blur(path,mot.get('interval_s'),exp.get('duration_s'),exp.get('camera_path'),exp.get('interval_s')),
                      'scope':'projected_path_approximation_not_rendered_motion'}
     composition=[]
-    geometry=measure_links(regions,coords,links,aspect,author_constraints)
+    geometry=measure_links(regions,coords,links,aspect)
     for i,l in enumerate(links):
         f,t=l['from'],l['to']
         composition.append({'from':f,'to':t,'kind':l['kind'],'shape':l.get('shape'),
@@ -373,7 +384,7 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect, auth
                             'target_hue_separation_deg':_hue_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None})
         if geometry[i]:composition[-1]['geometry']=geometry[i]
     lighting={}
-    for l in relations.get('lights',[]):
+    for l in facts.lights.values():
         rows=[]
         for e in l.get('effects',[]):
             path=e.get('path',[]);factor=math.prod(p['factor'] for p in path) if path and all('factor' in p for p in path) else None

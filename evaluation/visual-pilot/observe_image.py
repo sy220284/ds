@@ -10,8 +10,8 @@ import json
 import math
 import re
 from functools import lru_cache
-from pilot_review import geometry_observation, canvas_observation
-from PIL import Image, ImageCms
+from pilot_review import geometry_observation, canvas_observation, _srgb_display
+from PIL import Image
 
 MAX_PIXELS=20_000_000
 
@@ -99,26 +99,8 @@ def _rgb_bytes(raw):
             if raw[24]!=8:
                 raise ValueError('supply opaque 8-bit RGB PNG or JPEG')
         im.load()
-        profile=im.info.get('icc_profile')
-        if profile:
-            try:
-                # Convert the tagged opaque image to sRGB; masks remain on
-                # exactly the same raster and no disk content is rewritten.
-                converted=ImageCms.profileToProfile(im,ImageCms.ImageCmsProfile(io.BytesIO(profile)),
-                                                   ImageCms.createProfile('sRGB'),outputMode='RGB')
-            except (ImageCms.PyCMSError, OSError, ValueError) as exc:
-                raise ValueError('unsupported or invalid ICC profile') from exc
-            return im.size,converted.tobytes(),'icc_converted_to_srgb'
-        # Explicit nonstandard PNG gamma/chromaticity is not assumed sRGB.
-        gamma=im.info.get('gamma')
-        if gamma is not None and 'srgb' not in im.info and not math.isclose(gamma,.45455,abs_tol=.001):
-            raise ValueError('untagged nonstandard PNG gamma; supply sRGB export')
-        chromaticity=im.info.get('chromaticity')
-        if chromaticity and 'srgb' not in im.info:
-            srgb=(.3127,.3290,.64,.33,.30,.60,.15,.06)
-            if len(chromaticity)!=8 or any(abs(x-y)>.001 for x,y in zip(chromaticity,srgb)):
-                raise ValueError('untagged nonstandard PNG chromaticity; supply sRGB export')
-        return im.size,im.tobytes(),'declared_srgb' if 'srgb' in im.info else 'assumed_srgb'
+        converted,encoding=_srgb_display(im,im.info)
+        return im.size,converted.tobytes(),encoding
 
 
 def _rgb(path):
@@ -246,7 +228,10 @@ def decision_evidence(decision_path,image_path,annotations_path):
         verification=validate(source)
     if verification['status']=='invalid':raise ValueError('design failed DS validation: '+json.dumps(verification,ensure_ascii=False))
     plan=source['options'][0] if 'options' in source else source
-    graph=plan.get('relations',{})
+    if plan.get('schema_version',source.get('schema_version'))!=3:
+        raise ValueError('decision evidence requires current schema 3')
+    graph=plan.get('relations')
+    if not isinstance(graph,dict):raise ValueError('decision relation graph unavailable')
     regions=graph.get('regions',{});palette=graph.get('palette',{})
     annotations_path=Path(annotations_path);annotations_raw=annotations_path.read_bytes()
     annotations=parse_json(annotations_raw.decode('utf-8'))
@@ -254,7 +239,7 @@ def decision_evidence(decision_path,image_path,annotations_path):
         raise ValueError('annotations must name existing decision region IDs')
     image_raw=Path(image_path).read_bytes();size,data,encoding=_rgb_bytes(image_raw)
     target_ratio=plan['decisions']['composition']['aspect_ratio']
-    canvas=canvas_observation(*size,target_ratio)
+    canvas=canvas_observation(*size,target_ratio) if target_ratio is not None else None
     result={};boundary_masks={}
     boundary_regions={rid for l in graph.get('links',[]) if l['kind']=='separates' for rid in (l['from'],l['to'])}
     def read_mask(filename):
@@ -271,7 +256,7 @@ def decision_evidence(decision_path,image_path,annotations_path):
         observed_box=_mask_box(size,observed)
         design_box=regions[rid].get('box')
         design_anchor=regions[rid].get('anchor')
-        design_height=graph['geometry']['visible_height'] if regions[rid]['role']=='primary' else None
+        design_height=graph.get('geometry',{}).get('visible_height') if regions[rid]['role']=='primary' else None
         def compare(bbox):
             return geometry_observation(design_box,bbox,target_anchor=design_anchor,target_height=design_height)
         geometry={'design_box':design_box,'design_anchor':design_anchor,'design_height':design_height,
@@ -292,11 +277,16 @@ def decision_evidence(decision_path,image_path,annotations_path):
         if link['kind']!='separates' or a not in result or b not in result:continue
         x,y=result[a].get('color'),result[b].get('color')
         if x is None or y is None:continue
-        separations.append({'from':a,'to':b,'measured_delta_e76':round(_delta(x['mean_lab'],y['mean_lab']),6),
+        am,bm=boundary_masks[a],boundary_masks[b]
+        overlap=sum(bool(x and y) for x,y in zip(am,bm))
+        separations.append({'from':a,'to':b,'overlap_pixels':overlap,
+            'overlap_fraction_of_union':overlap/(am.count(255)+bm.count(255)-overlap),
+            'regional_contrast_scope':'overlapping_annotations_contaminated' if overlap else 'disjoint_annotations',
+            'measured_delta_e76':round(_delta(x['mean_lab'],y['mean_lab']),6),
             'measured_luminance_difference':round(abs(x['mean_relative_luminance']-y['mean_relative_luminance']),6),
             'target_luminance_difference':link.get('target_luminance_difference'),
-            'boundary':_boundary_contrast(size,data,boundary_masks[a],boundary_masks[b])})
-    return {'decision_sha256':_sha(decision_raw),'image_sha256':_sha(image_raw),'annotation_sha256':_sha(annotations_raw),
+            'boundary':_boundary_contrast(size,data,am,bm)})
+    return {'evidence_schema_version':2,'decision_sha256':_sha(decision_raw),'image_sha256':_sha(image_raw),'annotation_sha256':_sha(annotations_raw),
             'design_status':verification['status'],'image_size':list(size),'canvas':canvas,'regions':result,'separations':separations,
             'image_quality':'not_inspected','scope':'external_pixel_evidence_bound_to_replayed_design_not_aesthetic_score'}
 

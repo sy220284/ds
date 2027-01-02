@@ -41,11 +41,11 @@ class AuditEvidence(unittest.TestCase):
         self.assertEqual(len(pairs),2)
         self.assertEqual(hashlib.sha256(paths[0].read_bytes()).hexdigest(),rows[0]['image_sha256'])
         # Identical bytes across different briefs are not independent evidence.
-        copies=[{**r,'brief_id':'C','path':str(self.root/f'other-{i}.png')} for i,r in enumerate(rows)]
+        copies=[{**r,'brief_id':'C','path':str(self.root/f'other-{i}.png'),'file_identity':[0,i]} for i,r in enumerate(rows)]
         _,key=blind_pairs(rows+copies)
-        summary=summarize_judgments(key,{k:'tie' for k in key})
+        summary=summarize_judgments(key,{k:'tie' for k in key['pairs']})
         self.assertEqual(summary['cross_brief_duplicate_groups'],1)
-        self.assertIsNone(summary['exploratory_cluster_bootstrap_95ci'])
+        self.assertIsNone(summary['brief_majority_wilson_95ci'])
 
     def test_nonfinite_ratio_and_wrong_review_direction(self):
         for ratio in ('nan:1','inf:1','1:0'):
@@ -114,15 +114,15 @@ class AuditEvidence(unittest.TestCase):
         raw=json.loads(m.read_text());raw['briefs'][0]['samples'][0]['rep']=1;raw['briefs'][0]['aspect_ratio']='nan:1';m.write_text(json.dumps(raw))
         with self.assertRaises(ValueError):inspect_manifest(m)
 
-    def test_unreviewed_duplicates_do_not_suppress_reviewed_independent_interval(self):
+    def test_unreviewed_duplicates_suppress_independent_interval(self):
         key={
             'P1':{'brief_id':'A','ds_side':'left','image_sha256':['1'*64,'2'*64]},
             'P2':{'brief_id':'B','ds_side':'right','image_sha256':['3'*64,'4'*64]},
             'P3':{'brief_id':'C','ds_side':'left','image_sha256':['1'*64,'5'*64]},
         }
         result=summarize_judgments(key,{'P1':'left','P2':'right'})
-        self.assertEqual(result['cross_brief_duplicate_groups'],0)
-        self.assertIsNotNone(result['exploratory_cluster_bootstrap_95ci'])
+        self.assertEqual(result['cross_brief_duplicate_groups'],1)
+        self.assertIsNone(result['brief_majority_wilson_95ci'])
 
     def test_measured_bbox_and_native_ratio_compare_to_plan_not_target_mask_only(self):
         d,im,a=self.fixture()
@@ -161,7 +161,7 @@ class AuditEvidence(unittest.TestCase):
         self.assertEqual(r['wins'],0)
         self.assertEqual(r['losses'],1)
         self.assertEqual(r['identical_pairs'],1)
-        self.assertIsNone(r['exploratory_cluster_bootstrap_95ci'])
+        self.assertIsNone(r['brief_majority_wilson_95ci'])
 
     def test_reused_replica_excludes_independence_claim(self):
         key={'A':{'brief_id':'A','ds_side':'left','image_sha256':['a'*64,'b'*64]},
@@ -169,7 +169,7 @@ class AuditEvidence(unittest.TestCase):
              'C':{'brief_id':'B','ds_side':'left','image_sha256':['d'*64,'e'*64]}}
         r=summarize_judgments(key,{k:'left' for k in key})
         self.assertEqual(r['within_brief_duplicate_groups'],1)
-        self.assertIsNone(r['exploratory_cluster_bootstrap_95ci'])
+        self.assertIsNone(r['brief_majority_wilson_95ci'])
 
     def test_unknown_width_preserves_measurable_height_and_center(self):
         d,im,a=self.fixture()
@@ -194,6 +194,155 @@ class AuditEvidence(unittest.TestCase):
         with Image.open(paths['gray']) as im:
             self.assertEqual(im.size,(45,80))
             self.assertEqual(im.mode,'L')
+
+    def test_equivalent_decoded_pixels_and_anonymous_display(self):
+        from PIL.PngImagePlugin import PngInfo
+        from pilot_review import prepare_blind
+        paths=[]
+        for i in range(4):
+            p=self.root/f'raw{i}.png'; paths.append(p)
+            im=Image.new('RGB',(9,16),(10,20,30) if i<2 else (i,20,30))
+            if i==1: im=im.convert('P',palette=Image.Palette.ADAPTIVE)
+            info=PngInfo();info.add_text('Description',f'secret arm {i}')
+            im.save(p,pnginfo=info,compress_level=i)
+        manifest=self.make_manifest(paths);rows=inspect_manifest(manifest)
+        self.assertNotEqual(rows[0]['image_sha256'],rows[1]['image_sha256'])
+        self.assertEqual(rows[0]['pixel_sha256'],rows[1]['pixel_sha256'])
+        prepare_blind([manifest],self.root/'review')
+        for p in (self.root/'review'/'blind').glob('*.png'):
+            with Image.open(p) as im:
+                self.assertEqual(im.size,(9,16));self.assertNotIn('Description',im.info)
+        key=json.loads((self.root/'review'/'private_key.json').read_text())
+        result=summarize_judgments(key,{k:'left' for k in key['pairs']})
+        self.assertEqual(result['wins']+result['losses'],0)
+        self.assertEqual(result['duplicate_pairs'],2)
+
+    def test_duplicate_in_incomplete_pair_excludes_reviewed_pair(self):
+        paths=[]
+        for i in range(4):
+            p=self.root/f'raw{i}.png';paths.append(p)
+            Image.new('RGB',(9,16),(0 if i==1 else i,20,30)).save(p)
+        m=self.make_manifest(paths)
+        raw=json.loads(m.read_text())
+        raw['briefs'][0]['samples'][3].update(status='failed',path=None,error='quota',attempted=False)
+        m.write_text(json.dumps(raw))
+        _,key=blind_pairs(inspect_manifest(m),seed=2)
+        self.assertEqual(len(key['pairs']),1)
+        summary=summarize_judgments(key,{'P001':'left'})
+        self.assertEqual(summary['duplicate_pairs'],1)
+        self.assertEqual(summary['wins']+summary['losses'],0)
+        self.assertEqual(summary['failed_slots'],1)
+        self.assertEqual(summary['unattempted_slots'],1)
+
+    def test_transparency_is_unavailable_and_raw_kept(self):
+        from pilot_review import prepare_blind
+        paths=[]
+        for i in range(4):
+            p=self.root/f'{i}.png';paths.append(p)
+            Image.new('RGBA',(9,16),(i,20,30,0 if i==0 else 255)).save(p)
+        m=self.make_manifest(paths)
+        summary=prepare_blind([m],self.root/'review')
+        self.assertEqual(summary['blind_pairs'],1)
+        originals=self.root/'review'/'originals'
+        self.assertEqual({p.read_bytes() for p in originals.glob('*.png')},{p.read_bytes() for p in paths})
+        key=json.loads((self.root/'review'/'private_key.json').read_text())
+        self.assertEqual(summarize_judgments(key,{})['unavailable_display_slots'],1)
+
+    def test_frozen_matched_study_interval_and_unknown_receipts(self):
+        from pilot_review import _frozen_projection
+        all_briefs=[]
+        for i in range(2):
+            paths=[]
+            for j in range(4):
+                p=self.root/f'raw{i}-{j}.png';paths.append(p)
+                Image.new('RGB',(9,16),(i,j,40)).save(p)
+            m=json.loads(self.make_manifest(paths).read_text())
+            brief=m['briefs'][0]
+            brief.update(id=str(i),content_equivalent=True,baseline_design='professional',
+                         ds_design=design({'techniques':['centered'],'constraints':{'anchor':[.5,.5]}}))
+            for s in brief['samples']:
+                requested={'model':'generator','version':'1','settings':{'quality':'high'}}
+                s.update(requested=requested,actual={**requested,'receipt':'service-record',
+                    'request_sha256':hashlib.sha256(s['prompt'].encode()).hexdigest()},
+                    attempted=True,retries=[])
+            all_briefs.append(brief)
+        m={'briefs':all_briefs,'frozen':'frozen.json'}
+        (self.root/'frozen.json').write_text(json.dumps(_frozen_projection(m)))
+        path=self.root/'manifest.json';path.write_text(json.dumps(m))
+        _,key=blind_pairs(inspect_manifest(path),seed=2)
+        votes={pid:p['ds_side'] for pid,p in key['pairs'].items()}
+        summary=summarize_judgments(key,votes)
+        self.assertTrue(summary['confirmatory_eligible'])
+        self.assertLess(summary['brief_majority_wilson_95ci'][0],.5)
+        self.assertEqual(summary['brief_weighted_win_rate'],1)
+        # Re-freezing a fake or tampered report does not make it replayable.
+        original_design=m['briefs'][0]['ds_design']
+        for bogus in ({'schema_version':3}, {**original_design,'kind':'tampered'}):
+            m['briefs'][0]['ds_design']=bogus
+            (self.root/'frozen.json').write_text(json.dumps(_frozen_projection(m)))
+            path.write_text(json.dumps(m))
+            rows=inspect_manifest(path)
+            self.assertFalse(rows[0]['content_reviewed'])
+            self.assertFalse(rows[0]['ds_replay_status'] in ('valid','conditional'))
+            _,key=blind_pairs(rows,seed=2)
+            self.assertFalse(summarize_judgments(key,votes)['confirmatory_eligible'])
+        m['briefs'][0]['ds_design']=original_design
+        # Matched unknown/empty settings are not matched evidence.
+        for settings in ({},{'quality':'unknown'},{'advanced':{'seed':None}}):
+            for b in m['briefs']:
+                for sample in b['samples']:
+                    sample['requested']['settings']=settings
+                    sample['actual']['settings']=settings
+            (self.root/'frozen.json').write_text(json.dumps(_frozen_projection(m)))
+            path.write_text(json.dumps(m))
+            _,key=blind_pairs(inspect_manifest(path),seed=2)
+            self.assertFalse(summarize_judgments(key,votes)['confirmatory_eligible'])
+        # Explicit provider unsupported settings is distinct from absent data.
+        for b in m['briefs']:
+            for sample in b['samples']:
+                sample['requested'].update(settings={},settings_status='unsupported')
+                sample['actual'].update(settings={},settings_status='unsupported')
+        (self.root/'frozen.json').write_text(json.dumps(_frozen_projection(m)))
+        path.write_text(json.dumps(m))
+        _,key=blind_pairs(inspect_manifest(path),seed=2)
+        self.assertTrue(summarize_judgments(key,votes)['confirmatory_eligible'])
+        # Keys made before this provenance check cannot be promoted to confirmation.
+        for row in key['slots']:row.pop('ds_replay_status')
+        self.assertFalse(summarize_judgments(key,votes)['confirmatory_eligible'])
+        m['briefs'][0]['samples'][0]['actual']['version']='unknown';path.write_text(json.dumps(m))
+        _,key=blind_pairs(inspect_manifest(path),seed=2)
+        self.assertFalse(summarize_judgments(key,votes)['confirmatory_eligible'])
+        m['briefs'][0]['samples'][0]['actual']['version']='1'
+        m['briefs'][0]['brief']='changed after freezing';path.write_text(json.dumps(m))
+        _,key=blind_pairs(inspect_manifest(path),seed=2)
+        self.assertFalse(summarize_judgments(key,votes)['confirmatory_eligible'])
+
+    def test_replay_requires_current_available_ds_and_matching_frame(self):
+        from pilot_review import _ds_replay_status
+        from unittest.mock import patch
+        report=design({'techniques':['centered'],'constraints':{'anchor':[.5,.5]}})
+        self.assertIn(_ds_replay_status(report,'9:16'),('valid','conditional'))
+        self.assertEqual(_ds_replay_status(report,'1:1'),'frame_mismatch')
+        changed=json.loads(json.dumps(report))
+        changed['options'][0]['decisions']['composition']['anchor']=[0,0]
+        self.assertEqual(_ds_replay_status(changed,'9:16'),'invalid')
+        with patch.dict('sys.modules',{'ds.decision_engine':None}):
+            self.assertEqual(_ds_replay_status(report,'9:16'),'unavailable')
+
+    def test_overlap_is_explicit_not_exclusive_region_contrast(self):
+        d,im,a=self.fixture()
+        Image.new('L',(8,8),255).save(self.root/'all.png')
+        a.write_text(json.dumps({'P':{'observed':'p-target.png'},'B':{'observed':'all.png'}}))
+        row=observe_image.decision_evidence(d,im,a)['separations'][0]
+        self.assertEqual(row['overlap_pixels'],32)
+        self.assertEqual(row['regional_contrast_scope'],'overlapping_annotations_contaminated')
+        self.assertEqual(row['boundary']['sample_pairs'],0)
+        self.assertIsNone(row['boundary']['mean_delta_e76'])
+
+    def test_wilson_not_degenerate_for_two_successes(self):
+        from pilot_review import _wilson
+        low,high=_wilson(2,2)
+        self.assertLess(low,.5);self.assertAlmostEqual(high,1)
 
     def test_boundary_contrast_detects_local_merge_not_global_color_difference(self):
         from PIL import ImageDraw
@@ -223,5 +372,5 @@ class AuditEvidence(unittest.TestCase):
         self.assertEqual(r['identical_pairs'],0)
         blind=self.root/'review'/'blind'
         self.assertEqual(len(list((blind/'views').glob('*.png'))),8)
-        self.assertEqual({hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.glob('*.png')},
-                         {hashlib.sha256(p.read_bytes()).hexdigest() for p in paths})
+        self.assertEqual({Image.open(p).convert('RGBA').tobytes() for p in blind.glob('*.png')},
+                         {Image.open(p).convert('RGBA').tobytes() for p in paths})

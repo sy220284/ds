@@ -212,5 +212,8 @@
         ]
       }
     ]
+  },
+  "constraints": {
+    "projection": "perspective"
   }
 }

@@ -25,7 +25,7 @@ class TestPilotReview(unittest.TestCase):
             self.assertEqual(len(pairs),1)
             self.assertEqual(set(pairs[0]),{'id','brief','aspect_ratio','left','right'})
             self.assertNotIn('arm',str(pairs))
-            self.assertEqual(len(key),1)
+            self.assertEqual(len(key["pairs"]),1)
             records.pop()
             (p/'manifest.json').write_text(json.dumps({'briefs':[{'id':'X','category':'portrait','aspect_ratio':'9:16','brief':'same','samples':records}]}))
             with self.assertRaisesRegex(ValueError,'slots'):
