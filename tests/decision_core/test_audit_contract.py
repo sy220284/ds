@@ -138,7 +138,8 @@ class AuditCoordination(unittest.TestCase):
     def test_effect_strength_active_and_zero_and_actual_light_direction(self):
         r={'techniques':['silhouette'],'relations':{'regions':[reg('P','primary')],
             'lights':[{'id':'F','role':'fill','effects':[{'region':'P','kind':'diffuse','coverage':1,'strength':1}]}]}}
-        self.assertIn('SILHOUETTE_LIGHT_CONFLICT',codes(design(r)))
+        r0=design(r);self.assertEqual(r0['status'],'valid')
+        self.assertIn('SILHOUETTE_LOCAL_FILL_NOTE',codes(r0))
         l=r['relations']['lights'][0];l['strength']=1;l['effects'][0].update(coverage=0,strength=0)
         self.assertEqual(design(r)['status'],'valid')
         self.assertIn('SILHOUETTE_LIGHT_CONFLICT',codes(design({'techniques':['silhouette'],'constraints':{'key_elevation_deg':180}})))

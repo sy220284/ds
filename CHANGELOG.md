@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 (contextual joint planning)
+
+- Separate feasible bounds from framing preferences for canvas, nested areas and explicit frame links; keep author locks, including intentional full coverage.
+- Resolve local layer, focus and sibling weights coherently; use authored area targets rather than simultaneous nominal ratios. Respect local versus global light scope and actual light direction.
+- Distinguish box extent from mask occupancy; update external transfer protocol and keep the existing three commands, ten axes, no generation and zero runtime dependencies. Recreate prior reports from their original briefs to obtain the new derived decisions.
+
 ## 0.20.0 (canonical replay and verified observations)
 
 - Use one compilation and semantic gate; validation replays the authored source and checks the canonical result and report. Protocol v2 records template provenance, and historical v1 reports must be regenerated.
