@@ -10,6 +10,7 @@ import json
 import math
 import re
 from functools import lru_cache
+from pilot_review import geometry_observation, canvas_observation
 from PIL import Image, ImageCms
 
 MAX_PIXELS=20_000_000
@@ -207,6 +208,32 @@ def _sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _mask_box(size, mask):
+    bounds=Image.frombytes('L',size,mask).getbbox()
+    if bounds is None:return None
+    x,y,right,bottom=bounds;w,h=size
+    return [x/w,y/h,(right-x)/w,(bottom-y)/h]
+
+
+def _boundary_contrast(size,data,a,b):
+    """Measure only adjacent, exclusive annotation pixels, not all-region means."""
+    w,h=size;n=0;lightness=delta=0.
+    for i,m in enumerate(a):
+        if not m or b[i]:continue
+        y,x=divmod(i,w)
+        neighbors=(i-1 if x else -1,i+1 if x+1<w else -1,
+                   i-w if y else -1,i+w if y+1<h else -1)
+        lab=None
+        for j in neighbors:
+            if j<0 or not b[j] or a[j]:continue
+            if lab is None:lab,_=_lab(*data[3*i:3*i+3])
+            other,_=_lab(*data[3*j:3*j+3])
+            n+=1;lightness+=abs(lab[0]-other[0]);delta+=_delta(lab,other)
+    return {'sample_pairs':n,'mean_lightness_difference':round(lightness/n,6) if n else None,
+            'mean_delta_e76':round(delta/n,6) if n else None,
+            'scope':'adjacent_exclusive_mask_pixels_not_perceptual_edge_score'}
+
+
 def decision_evidence(decision_path,image_path,annotations_path):
     """Bind external pixel measurements to one independently replayed DS plan."""
     # Only this optional mode consumes an installed DS; mask/color stay independent.
@@ -226,7 +253,10 @@ def decision_evidence(decision_path,image_path,annotations_path):
     if not isinstance(annotations,dict) or not annotations or annotations.keys()-regions.keys():
         raise ValueError('annotations must name existing decision region IDs')
     image_raw=Path(image_path).read_bytes();size,data,encoding=_rgb_bytes(image_raw)
-    result={}
+    target_ratio=plan['decisions']['composition']['aspect_ratio']
+    canvas=canvas_observation(*size,target_ratio)
+    result={};boundary_masks={}
+    boundary_regions={rid for l in graph.get('links',[]) if l['kind']=='separates' for rid in (l['from'],l['to'])}
     def read_mask(filename):
         raw=(annotations_path.parent/filename).read_bytes()
         msize,mask=_mask_bytes(raw);_require_size(msize,size)
@@ -236,12 +266,25 @@ def decision_evidence(decision_path,image_path,annotations_path):
                 or 'observed' not in entry or any(not isinstance(v,str) or not v for v in entry.values())):
             raise ValueError('each region needs observed mask and optional target mask: '+rid)
         observed,observed_hash=read_mask(entry['observed'])
+        if rid in boundary_regions:boundary_masks[rid]=observed
         row={'observed_mask_sha256':observed_hash,'observed_area_fraction':observed.count(255)/(size[0]*size[1])}
+        observed_box=_mask_box(size,observed)
+        design_box=regions[rid].get('box')
+        design_anchor=regions[rid].get('anchor')
+        design_height=graph['geometry']['visible_height'] if regions[rid]['role']=='primary' else None
+        def compare(bbox):
+            return geometry_observation(design_box,bbox,target_anchor=design_anchor,target_height=design_height)
+        geometry={'design_box':design_box,'design_anchor':design_anchor,'design_height':design_height,
+                  'observed_box':observed_box,'observed_vs_design':compare(observed_box),
+                  'scope':'normalized_bounding_boxes_not_mask_overlap'}
         if 'target' in entry:
             target,target_hash=read_mask(entry['target'])
             row.update(target_mask_sha256=target_hash,mask=_mask_metrics(size,target,observed))
-        if rid in palette and observed.count(255):
-            row['color']=_color_metrics(data,observed,encoding,palette[rid]['hex'])
+            target_box=_mask_box(size,target)
+            geometry.update(target_box=target_box,target_vs_design=compare(target_box))
+        row['geometry']=geometry
+        if observed.count(255):
+            row['color']=_color_metrics(data,observed,encoding,palette.get(rid,{}).get('hex'))
         result[rid]=row
     separations=[]
     for link in graph.get('links',[]):
@@ -251,9 +294,10 @@ def decision_evidence(decision_path,image_path,annotations_path):
         if x is None or y is None:continue
         separations.append({'from':a,'to':b,'measured_delta_e76':round(_delta(x['mean_lab'],y['mean_lab']),6),
             'measured_luminance_difference':round(abs(x['mean_relative_luminance']-y['mean_relative_luminance']),6),
-            'target_luminance_difference':link['target_luminance_difference']})
+            'target_luminance_difference':link.get('target_luminance_difference'),
+            'boundary':_boundary_contrast(size,data,boundary_masks[a],boundary_masks[b])})
     return {'decision_sha256':_sha(decision_raw),'image_sha256':_sha(image_raw),'annotation_sha256':_sha(annotations_raw),
-            'design_status':verification['status'],'image_size':list(size),'regions':result,'separations':separations,
+            'design_status':verification['status'],'image_size':list(size),'canvas':canvas,'regions':result,'separations':separations,
             'image_quality':'not_inspected','scope':'external_pixel_evidence_bound_to_replayed_design_not_aesthetic_score'}
 
 

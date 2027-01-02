@@ -17,6 +17,9 @@ COMPOSITION_GROUP = {
 }
 
 
+# Fill methods can modify a key pattern without substituting its direction.
+LIGHTING_SUPPORT={'negative-fill':'subtractive_fill','bounce':'reflected_fill'}
+
 # Specific visual structures need more evidence than a generic carrier flag.
 COMPOSITION_EVIDENCE={
     'triangular':'至少三个明确且不共线的锚点',
@@ -38,6 +41,7 @@ class Technique:
     def public(self) -> dict:
         out=asdict(self)
         if self.axis=='composition':out['responsibility']=COMPOSITION_GROUP[self.id]
+        if self.id in LIGHTING_SUPPORT:out['responsibility']=LIGHTING_SUPPORT[self.id]
         if self.id in COMPOSITION_EVIDENCE:out['specific_evidence']=COMPOSITION_EVIDENCE[self.id]
         return out
 

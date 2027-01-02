@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 (role-based visual design and evidence integrity)
+
+- Distinguish a key pattern from subtractive and reflected fill techniques; preserve author locks and independent local effects. Spatial methods expose their relevant explicit scale, layer, atmospheric, texture and route evidence, without ranking design choices.
+- Resolve ownership, known physical depth and focus separately, include local reading peers, and propagate ancestor bounds through a linear forest traversal. Duplicate waypoints and zero-contribution light paths no longer create false conflicts. Native sensor/canvas mismatch is advisory; malformed deep JSON returns a structured input error.
+- Bind external observed and target mask bounds to planned region geometry, report native ratio and approximate tolerance separately, measure local boundary contrast, exclude identical pairs from preference evidence and suppress independence intervals for reused samples. Optional uncropped color and grayscale review thumbnails are never used as source measurements.
+- Retain three commands, ten axes, 124 techniques and no runtime dependencies. Regenerate old decisions from original briefs; image quality remains unverified without actual reviews.
+
 ## 0.20.1 (contextual joint planning)
 
 - Separate feasible bounds from framing preferences for canvas, nested areas and explicit frame links; keep author locks, including intentional full coverage.

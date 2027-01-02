@@ -123,3 +123,105 @@ class AuditEvidence(unittest.TestCase):
         result=summarize_judgments(key,{'P1':'left','P2':'right'})
         self.assertEqual(result['cross_brief_duplicate_groups'],0)
         self.assertIsNotNone(result['exploratory_cluster_bootstrap_95ci'])
+
+    def test_measured_bbox_and_native_ratio_compare_to_plan_not_target_mask_only(self):
+        d,im,a=self.fixture()
+        r=observe_image.decision_evidence(d,im,a)
+        self.assertFalse(r['canvas']['native_exact'])
+        self.assertEqual(r['regions']['P']['geometry']['observed_box'],[0,0,.375,1])
+        self.assertEqual(r['regions']['P']['geometry']['design_box'],[0,0,.5,1])
+        self.assertAlmostEqual(r['regions']['P']['geometry']['observed_vs_design']['width_error'],.125)
+        self.assertAlmostEqual(r['regions']['P']['geometry']['target_vs_design']['iou'],1)
+
+    def test_measures_separation_without_palette_target(self):
+        d,im,a=self.fixture()
+        report=design({'techniques':['figure-ground'],'relations':{'regions':[
+            {'id':'P','role':'primary','box':[0,0,.5,1]},
+            {'id':'B','role':'quiet','box':[.5,0,.5,1]}],
+            'links':[{'from':'P','to':'B','kind':'separates'}]}})
+        d.write_text(json.dumps(report))
+        r=observe_image.decision_evidence(d,im,a)
+        self.assertGreater(r['separations'][0]['measured_delta_e76'],170)
+        self.assertIsNone(r['separations'][0]['target_luminance_difference'])
+
+    def test_state_contradictions_are_rejected(self):
+        p=self.root/'x.png';Image.new('RGB',(9,16)).save(p)
+        m=self.make_manifest([p]*4)
+        for patch in ({'attempted':False},{'error':'quota'},{'status':'failed','error':'quota'}):
+            raw=json.loads(self.make_manifest([p]*4).read_text())
+            raw['briefs'][0]['samples'][0].update(patch)
+            m.write_text(json.dumps(raw))
+            with self.assertRaises(ValueError):inspect_manifest(m)
+
+    def test_identical_pair_cannot_count_as_win(self):
+        h='a'*64
+        key={'A':{'brief_id':'A','ds_side':'left','image_sha256':[h,h]},
+             'B':{'brief_id':'B','ds_side':'left','image_sha256':['b'*64,'c'*64]}}
+        r=summarize_judgments(key,{'A':'left','B':'right'})
+        self.assertEqual(r['wins'],0)
+        self.assertEqual(r['losses'],1)
+        self.assertEqual(r['identical_pairs'],1)
+        self.assertIsNone(r['exploratory_cluster_bootstrap_95ci'])
+
+    def test_reused_replica_excludes_independence_claim(self):
+        key={'A':{'brief_id':'A','ds_side':'left','image_sha256':['a'*64,'b'*64]},
+             'B':{'brief_id':'A','ds_side':'left','image_sha256':['a'*64,'c'*64]},
+             'C':{'brief_id':'B','ds_side':'left','image_sha256':['d'*64,'e'*64]}}
+        r=summarize_judgments(key,{k:'left' for k in key})
+        self.assertEqual(r['within_brief_duplicate_groups'],1)
+        self.assertIsNone(r['exploratory_cluster_bootstrap_95ci'])
+
+    def test_unknown_width_preserves_measurable_height_and_center(self):
+        d,im,a=self.fixture()
+        report=design({'techniques':['centered'],'constraints':{'visible_height':.8},
+                       'relations':{'regions':[{'id':'P','role':'primary'},{'id':'B','role':'quiet'}]}})
+        d.write_text(json.dumps(report))
+        r=observe_image.decision_evidence(d,im,a)
+        g=r['regions']['P']['geometry']['observed_vs_design']
+        self.assertIsNone(g['width_error'])
+        self.assertIsNone(g['iou'])
+        self.assertAlmostEqual(g['height_error'],.2)
+        self.assertAlmostEqual(g['center_dx'],.3125)
+        self.assertIn('color',r['regions']['P'])
+
+    def test_review_previews_are_uncropped_and_native_image_is_unchanged(self):
+        from pilot_review import review_views
+        p=self.root/'native.png';Image.new('RGB',(90,160),(255,0,0)).save(p)
+        digest=hashlib.sha256(p.read_bytes()).hexdigest()
+        paths=review_views(p,self.root/'view',max_edge=80)
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),digest)
+        with Image.open(paths['color']) as im:self.assertEqual(im.size,(45,80))
+        with Image.open(paths['gray']) as im:
+            self.assertEqual(im.size,(45,80))
+            self.assertEqual(im.mode,'L')
+
+    def test_boundary_contrast_detects_local_merge_not_global_color_difference(self):
+        from PIL import ImageDraw
+        d,im,a=self.fixture()
+        with Image.open(im) as source:
+            image=source.copy()
+        draw=ImageDraw.Draw(image);draw.rectangle((3,0,4,7),fill=(128,128,128));image.save(im)
+        a.write_text(json.dumps({'P':{'observed':'p-target.png'},'B':{'observed':'b.png'}}))
+        row=observe_image.decision_evidence(d,im,a)['separations'][0]
+        self.assertGreater(row['measured_delta_e76'],80)
+        self.assertEqual(row['boundary']['sample_pairs'],8)
+        self.assertEqual(row['boundary']['mean_lightness_difference'],0)
+
+    def test_native_exact_is_not_exploratory_tolerance_and_views_keep_raw(self):
+        from pilot_review import prepare_blind, canvas_observation
+        for ratio in ('9:16','9/16','9：16'):
+            self.assertTrue(canvas_observation(9,16,ratio)['native_exact'])
+            near=canvas_observation(941,1672,ratio)
+            self.assertFalse(near['native_exact'])
+            self.assertTrue(near['within_initial_tolerance'])
+        paths=[]
+        for i in range(4):
+            p=self.root/f'raw{i}.png'
+            Image.new('RGB',(9,16),(i,20,30)).save(p);paths.append(p)
+        r=prepare_blind([self.make_manifest(paths)],self.root/'review',previews=True)
+        self.assertEqual(r['native_exact'],4)
+        self.assertEqual(r['identical_pairs'],0)
+        blind=self.root/'review'/'blind'
+        self.assertEqual(len(list((blind/'views').glob('*.png'))),8)
+        self.assertEqual({hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.glob('*.png')},
+                         {hashlib.sha256(p.read_bytes()).hexdigest() for p in paths})
