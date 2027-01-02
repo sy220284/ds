@@ -1,7 +1,7 @@
 {
   "aspect_ratio": "3:2",
   "techniques": [
-    "thirds",
+    "centered",
     "soft-frontal",
     "analogous"
   ],
@@ -208,6 +208,12 @@
               }
             ],
             "strength": 0.5
+          },
+          {
+            "region": "P",
+            "kind": "diffuse",
+            "direct": true,
+            "strength": 0.7
           }
         ]
       }

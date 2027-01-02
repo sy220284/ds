@@ -5,8 +5,11 @@ from fractions import Fraction
 import math
 
 from .design_geometry import number, vector, issue
+from .color_math import palette_groups
 from .relation_scope import scope_slice
 from .light_surface_mechanisms import _positive as _positive_effect
+from .perceptual_geometry import (_q, _domain, _segments, _inside_contour, _ray_hits,
+                                  _vector, _vdot, _gap_through, _area2, closed_contour, shared_contour_segments)
 
 
 def _positive(value):
@@ -77,7 +80,7 @@ def _reference(value):
 
 def _spread(value):
     return _object(value,{'source','origin'},{
-        'source':_reference,'origin':lambda v:v in ('diffusion','film-base','lens-reflection','aperture'),
+        'source':_reference,'origin':lambda v:v in ('diffusion','film-base','lens-reflection','aperture','pigment-flow'),
         'weight':_unit,'radius':_positive,'offsets':lambda v:_list_of(v,lambda p:vector(p,2),1),
         'rays_deg':lambda v:_list_of(v,number,2)})
 
@@ -85,7 +88,7 @@ def _spread(value):
 def _layer(value):
     return _object(value,{'source','operation','opacity','coverage'},{
         'source':_identifier,'operation':lambda v:v in ('over','transmit','deposit','remove','transfer'),
-        'opacity':_unit,'coverage':_unit,'path':_path})
+        'opacity':_unit,'coverage':_unit,'path':_path,'relief_height_frame_widths':_nonnegative})
 
 
 def _falloff(value):
@@ -196,12 +199,12 @@ def _ray_interval(bounds,direction,maximum):
 
 
 def _path_hits(facts,rid,path):
-    target=_bounds(facts,rid,point=False)
-    for a,b in zip(path,path[1:]):
-        if a==b:continue
-        bounds=(target[0]-a[0],target[1]-a[1],target[2]-a[0],target[3]-a[1])
-        if _ray_interval(bounds,(b[0]-a[0],b[1]-a[1]),1):return True
-    return False
+    # A genuine interior interval or a shared edge is visible; one touching
+    # point is not a deposited/removed stroke. Reuse the authored contour.
+    domain=_domain(rid,facts,closed=True) or list(map(_q,((0,0),(1,0),(1,1),(0,1),(0,0))))
+    points=list(map(_q,path))
+    return (any(_gap_through(a,b,domain) for a,b in _segments(points)) or
+            bool(shared_contour_segments(points,domain)))
 
 
 def _spread_reaches(facts,graph,rid,spread,identity):
@@ -225,13 +228,23 @@ def _spread_reaches(facts,graph,rid,spread,identity):
     return math.hypot(dx,dy)<=spread['radius']
 
 
-def _channel_visible(offsets,bounds):
-    # A translated region (not merely its anchor) must retain positive support
-    # within the actual frame. Two visible distinct offsets are needed.
-    visible={tuple(p) for p in offsets.values()
-             if bounds[0]+p[0]<1 and bounds[2]+p[0]>0
-             and bounds[1]+p[1]<1 and bounds[3]+p[1]>0}
-    return len(visible)>=2
+def effective_channel_offsets(facts,rid):
+    """The explicit local map replaces the global map as one target."""
+    return facts.regions[rid].get('finish',{}).get('channel_offsets',facts.tone.get('channel_offsets',{}))
+
+
+def visible_channel_positions(facts,rid,offsets,*,allow_unknown=False):
+    """Known support of declared offsets in the frame; no inferred pixels."""
+    if rid is None:bounds=(0,0,1,1)
+    elif _author_box(facts,rid) is not None:bounds=_bounds(facts,rid)
+    elif (contour:=facts.regions[rid].get('contour')):
+        xs,ys=zip(*contour);bounds=(min(xs),min(ys),max(xs),max(ys))
+    elif _author_anchor(facts,rid) is not None:bounds=_bounds(facts,rid)
+    elif allow_unknown:bounds=(0,0,1,1)
+    else:return set()
+    return {tuple(p) for p in offsets.values()
+            if bounds[0]+p[0]<1 and bounds[2]+p[0]>0
+            and bounds[1]+p[1]<1 and bounds[3]+p[1]>0}
 
 def _optical(identity,facts,graph,rid):
     local=facts.regions[rid].get('finish',{})
@@ -262,7 +275,7 @@ def _visible_layers(facts,rid,stack):
     """Track exact declared coverage and conservative overlap bounds, not pixels."""
     active=[];reveals=[]
     for i,layer in enumerate(stack):
-        coverage=Fraction(layer['coverage']);opacity=layer['opacity']
+        coverage=Fraction(str(layer['coverage']));opacity=layer['opacity']
         if coverage==0 or opacity==0:continue
         source=layer['source']
         if layer['operation']!='remove':
@@ -286,6 +299,13 @@ def _visible_layers(facts,rid,stack):
     return active,reveal
 
 
+def _opaque_suffix(layers):
+    after={};covered=0
+    for layer in reversed(layers):
+        after[layer['index']]=covered;covered+=layer['opaque']
+    return after
+
+
 def _guaranteed_overlap(after,lower,upper):
     # Inclusion-exclusion lower bound in the common receiving area; lack
     # of explicit overlap does not become a fabricated shared mask.
@@ -303,9 +323,16 @@ def _screen_difference(a,b):
 def _layer_mechanism(identity,facts,graph,rid):
     visible,reveal=_visible_layers(facts,rid,facts.regions[rid].get('finish',{}).get('layer_stack',[]))
     if identity=='sgraffito':return reveal
-    after={};covered=0
-    for layer in reversed(visible):
-        after[layer['index']]=covered;covered+=layer['opaque']
+    after=_opaque_suffix(visible)
+    if identity=='impasto':
+        local=facts.regions[rid].get('finish',{})
+        stroke=local.get('stroke') in ('fine','visible','broad') and 'stroke_angle_deg' in local
+        return any(l['operation']=='deposit' and l.get('relief_height_frame_widths',0)>0
+                   and l['coverage']>after[l['index']]
+                   and (_path_hits(facts,rid,l['path']) if 'path' in l else stroke) for l in visible)
+    if identity=='limited-print':
+        plates=[l for l in visible if l['coverage']>after[l['index']] and _source_color(facts,l['source']) is not None]
+        return len({_source_color(facts,l['source']) for l in plates})>=2 and any(l['operation']=='deposit' for l in plates)
     if identity=='frottage':
         from .visual_precision import surface_supports
         return any(l['operation']=='transfer' and l['source']!=rid and l['coverage']>after[l['index']]
@@ -322,11 +349,12 @@ def _layer_mechanism(identity,facts,graph,rid):
                 a_val,b_val=_target_value(facts,graph,u),_target_value(facts,graph,b)
                 if a_val is not None and b_val is not None and a_val>b_val:return True
             if identity=='moire' and upper['operation']=='over' and opacity<1:
-                a_mark=facts.regions[u].get('finish',{}).get('mark')
-                b_mark=facts.regions[b].get('finish',{}).get('mark')
+                a_mark=_effective_mark(facts,u)
+                b_mark=_effective_mark(facts,b)
                 if (_screen_difference(a_mark,b_mark) and _mark_fits(facts,graph,u,a_mark)
                         and _mark_fits(facts,graph,b,b_mark) and _mark_fits(facts,graph,rid,a_mark)
-                        and _mark_fits(facts,graph,rid,b_mark)):return True
+                        and _mark_fits(facts,graph,rid,b_mark)
+                        and _screen_beat_visible(facts,graph,rid,a_mark,b_mark,u,b)):return True
     return False
 
 
@@ -340,41 +368,315 @@ def _author_anchor(facts,rid):
     return region.get('anchor',facts.constraints.get('anchor') if region['role']=='primary' else None)
 
 
-def _mark_fits(facts,graph,rid,mark):
+def _image_extent(facts,rid):
     box=_author_box(facts,rid)
-    # Retain explicitly tiny extents: endpoint addition can round them away.
-    # A tolerated author boundary is not extra visible canvas support.
-    aspect=graph['geometry']['canvas_aspect']
-    if box is None:width,height=1,1/aspect
-    else:
-        width,height=(max(0,min(box[i+2]+min(0,box[i]),1-max(0,box[i]))) for i in (0,1))
-        height/=aspect
-    angle=mark.get('angle_deg',facts.regions[rid].get('finish',{}).get('stroke_angle_deg'))
+    if box is None:return (1,1)
+    # Preserve explicit tiny widths; do not infer a larger viewport from
+    # an author-box tolerance near the frame boundary.
+    return tuple(max(0,min(box[i+2]+min(0,box[i]),1-max(0,box[i]))) for i in (0,1))
+
+
+def _mark_angle(facts,rid,mark):
+    return mark.get('angle_deg',facts.regions[rid].get('finish',{}).get('stroke_angle_deg'))
+
+
+def _mark_fits(facts,graph,rid,mark):
+    width,height=_image_extent(facts,rid)
+    height/=graph['geometry']['canvas_aspect']
+    angle=_mark_angle(facts,rid,mark)
     if mark['kind']=='line' and angle is not None:
         x,y=_direction(angle)
-        # Repetition must fit transverse to the actual line direction.
         span=(abs(y)*width if y else 0)+(abs(x)*height if x else 0)
     else:span=max(width,height)
     return mark['period']<span
+
+
+def _line_beat_fits(facts,graph,rid,a,b,angle_a,angle_b):
+    """First-order difference frequency in actual frame-width coordinates.
+
+    Exact aligned ratios avoid losing tiny positive period differences.
+    A full reference modulation must fit the receiving domain; partial
+    artistic interference remains possible, not invalid.
+    """
+    width,height=(Fraction(x) for x in _image_extent(facts,rid))
+    height/=Fraction(graph['geometry']['canvas_aspect'])
+    aa=math.remainder(angle_a,180);bb=math.remainder(angle_b,180)
+    p,q=Fraction(a['period']),Fraction(b['period'])
+    x,y=_direction(aa)
+    if aa==bb or abs(aa-bb)==180:
+        cycles=abs(1/p-1/q)*(abs(Fraction(y))*width+abs(Fraction(x))*height)
+        return cycles>=1
+    j,k=_direction(bb)
+    # The signs of reciprocal directions describe the same grating.
+    if x*j+y*k<0:j,k=-j,-k
+    # Scale by the shorter period before comparing frequencies; neither
+    # raw reciprocal magnitude nor a huge beat period is needed.
+    short=min(p,q)
+    dx=-Fraction(y)*(short/p)+Fraction(k)*(short/q)
+    dy=Fraction(x)*(short/p)-Fraction(j)*(short/q)
+    return abs(dx)*width+abs(dy)*height>=short
+
+
+def _effective_mark(facts,rid):
+    mark=facts.regions[rid].get('finish',{}).get('mark')
+    if mark is None:return None
+    angle=_mark_angle(facts,rid,mark)
+    return {**mark,'angle_deg':angle} if angle is not None else mark
+
+
+def _screen_beat_visible(facts,graph,rid,a,b,source_a,source_b):
+    aa=_mark_angle(facts,source_a,a);bb=_mark_angle(facts,source_b,b)
+    if aa is None or bb is None:return False
+    aa,bb=math.remainder(aa,180),math.remainder(bb,180)
+    if a['kind']=='grid':
+        # Match nearest orthogonal reciprocal axes. Dot screens expose only
+        # their declared reference axis, not an inferred full lattice.
+        bb=aa+math.remainder(bb-aa,90)
+        return any(_line_beat_fits(facts,graph,rid,a,b,aa+d,bb+d) for d in (0,90))
+    return _line_beat_fits(facts,graph,rid,a,b,aa,bb)
+
+
+def _source_color(facts,rid):
+    c=facts.regions[rid].get('color',{}).get('hex')
+    return c.upper() if c is not None else None
+
+
+def _comparable_pigment(facts,base,pigment):
+    b,p=_source_color(facts,base),_source_color(facts,pigment)
+    if b is not None and p is not None:return b!=p
+    bv=facts.regions[base].get('finish',{}).get('input_value')
+    pv=facts.regions[pigment].get('finish',{}).get('input_value')
+    return bv is not None and pv is not None and bv!=pv
+
+
+def _wash_loads(facts,rid):
+    """Nominal applied pigment fractions from explicit shared substrate/source.
+    No physical pigment concentration or final RGB simulation is inferred.
+    """
+    stack=facts.regions[rid].get('finish',{}).get('layer_stack',[])
+    active,_=_visible_layers(facts,rid,stack)
+    after=_opaque_suffix(active);by_index={l['index']:l for l in active};rows={}
+    for i,raw in enumerate(stack):
+        if raw['operation'] not in ('transmit','deposit'):continue
+        pigment=raw['source'];paint=by_index.get(i)
+        base=next((l for l in reversed(active) if l['index']<i and l['source']!=pigment),None)
+        if base is None or not _comparable_pigment(facts,base['source'],pigment):continue
+        if paint is not None:
+            if paint['coverage']<=after[i] or not _guaranteed_overlap(after,base,paint):continue
+            load=paint['coverage']*Fraction(str(paint['opacity']))
+        elif (raw['coverage']==0 or raw['opacity']==0) and base['coverage']>after[base['index']] and not any(
+                l['source']==pigment for l in active):
+            load=Fraction(0) # an explicitly reserved substrate, not missing data
+        else:continue
+        key=(base['source'],pigment)
+        rows.setdefault(key,[]).append(load)
+    # Multiple applications of the same pair have no single known local
+    # load without their overlap masks; do not invent a blend.
+    return {k:v[0] for k,v in rows.items() if len(v)==1}
+
+
+def _scoped_groups(facts,row,ids,*,children=False):
+    kind=row['scope']['kind']
+    members=set(ids)
+    if children and kind=='region':
+        members={rid for rid,r in facts.regions.items() if r.get('parent') in ids}
+    groups={}
+    for rid in members:
+        groups.setdefault(facts.regions[rid].get('parent'),[]).append(rid)
+    return groups
+
+
+def _wash_witness(facts,row,ids):
+    groups=_scoped_groups(facts,row,ids,children=True)
+    for group in groups.values():
+        loads={}
+        for rid in group:
+            for key,value in _wash_loads(facts,rid).items():
+                loads.setdefault(key,set()).add(value)
+        if any(len(v)>=2 and max(v)>0 for v in loads.values()):return True
+    return False
+
+
+def _key_area(facts,graph,row,ids,identity):
+    kind=row['scope']['kind']
+    groups=_scoped_groups(facts,row,ids,children=True)
+    if kind=='frame':groups={None:groups.get(None,[])}
+    if kind=='regions' and len(groups)!=1:return False
+    for parent,members in groups.items():
+        if len(members)<2:continue
+        colors=palette_groups(facts.regions,graph['palette'],members).get(parent,{})
+        values=[];known_area=Fraction(0);unknown_area=False
+        for rid in members:
+            r=facts.regions[rid];area=r.get('color',{}).get('area')
+            if area==0:continue
+            if area is None:
+                unknown_area=True;continue
+            weight=Fraction(str(area));known_area+=weight
+            val=colors.get(rid,{}).get('target_relative_luminance')
+            if val is None:val=graph['precision']['finish']['regions'][rid].get('tone_curve_sample')
+            if val is not None:values.append((Fraction(val),weight))
+        if len({v for v,w in values})<2:continue
+        lo=min(v for v,w in values);hi=max(v for v,w in values)
+        pivot=(lo+hi)/2
+        selected=sum(w for v,w in values if (v<pivot if identity=='low-key' else v>pivot))
+        domain=known_area if kind=='regions' and not unknown_area else 1
+        # The compared range is relative to known author's bands. Unknown
+        # area is not assigned; known majority must withstand the entire
+        # unallocated part of a full frame/parent domain.
+        if selected*2>domain:return True
+    return False
+
+
+def _linework(facts,row,ids):
+    if row['scope']['kind']=='region' or len(facts.regions)==1:
+        return any(facts.regions[rid].get('finish',{}).get('line_weight',0)>0 for rid in ids)
+    for members in _scoped_groups(facts,row,ids).values():
+        weights={f['line_weight'] for rid in members if 'line_weight' in (f:=facts.regions[rid].get('finish',{}))}
+        if len(weights)>=2 and max(weights)>0:return True
+    return False
+
+
+def _grain_witness(facts,row,ids):
+    if facts.constraints.get('grain')=='none':return False
+    global_strength=facts.tone.get('grain')
+    strengths=[facts.regions[rid].get('finish',{}).get('grain',global_strength or 0) for rid in ids]
+    if row['scope']['kind']=='frame':
+        return any(v>0 for v in strengths) if ids else bool(global_strength and global_strength>0)
+    return bool(strengths) and all(v>0 for v in strengths)
+
+
+def _compression(curve,mode):
+    if not curve or mode!='linear' or len(curve)<3:return False
+    # Decimal authored knots avoid introducing an artistic slope change
+    # solely from binary representation of an otherwise linear decimal map.
+    slopes=[(Fraction(str(y))-Fraction(str(v)))/(Fraction(str(x))-Fraction(str(u)))
+            for (u,v),(x,y) in zip(curve,curve[1:])]
+    if any(s<0 for s in slopes):return False
+    return slopes[0]<max(slopes[1:]) or slopes[-1]<max(slopes[:-1])
+
+
+def _frame_covered(facts,ids):
+    """Known root allocation or exact authored rectangular frame union."""
+    area=Fraction(0);boxes=[]
+    for rid in ids:
+        r=facts.regions[rid]
+        if r.get('parent') is not None:continue
+        a=r.get('color',{}).get('area');target=None if a is None else Fraction(str(a))
+        box=_author_box(facts,rid);capacity=None
+        if box is not None:
+            x,y,w,h=_q(box)
+            left,top,right,bottom=max(0,x),max(0,y),min(1,x+w),min(1,y+h)
+            capacity=(right-left)*(bottom-top)
+            if 'contour' not in r and (target is None or target>=capacity):
+                boxes.append((left,top,right,bottom))
+        contour=r.get('contour',[])
+        if closed_contour(contour):
+            measured=abs(_area2(list(map(_q,contour))))/2
+            capacity=measured if capacity is None else min(capacity,measured)
+        if target is not None and (capacity is None or target<=capacity):area+=target
+    if area>=1:return True # same-root target areas are mutually exclusive
+    # Box union, not the sum of possibly overlapping bounds.
+    columns=sorted({0,1,*[x for b in boxes for x in (b[0],b[2])]})
+    for left,right in zip(columns,columns[1:]):
+        covered=0
+        for bottom,top in sorted((y,t) for x,y,z,t in boxes if x<=left and z>=right):
+            if bottom>covered:break
+            covered=max(covered,top)
+            if covered>=1:break
+        if covered<1:return False
+    return True
+
+def _effective_maps(facts,local,frame):
+    active=[(rid,f) for rid,f in local if facts.regions[rid].get('color',{}).get('area')!=0]
+    for _,f in active:yield _effective_curve(f,facts.tone)
+    if frame and not _frame_covered(facts,{rid for rid,f in active}):
+        yield _effective_curve({},facts.tone)
+
+
+def _flat_fill(facts,rid):
+    region=facts.regions[rid];local=region.get('finish',{})
+    curve=local.get('curve');area=region.get('color',{}).get('area')
+    c=facts.constraints
+    gray=c.get('color_mode')=='achromatic' or c.get('color_relationship')=='achromatic' or c.get('saturation')==0
+    return (curve is not None and len({y for x,y in curve})==1 and area!=0
+            and (_author_box(facts,rid) is not None or area is not None and area>0)
+            and (_source_color(facts,rid) is not None or gray))
+
+
+def _image_domain(facts,rid,aspect):
+    domain=_domain(rid,facts)
+    if not domain:
+        anchor=_author_anchor(facts,rid)
+        if anchor is None:return []
+        domain=[_q(anchor)]
+    return [(x,y/aspect) for x,y in domain]
+
+
+def _point_segment_distance2(p,a,b):
+    d=_vector(a,b);v=_vector(a,p);length2=_vdot(d,d)
+    if length2:
+        t=max(0,min(1,_vdot(v,d)/length2))
+        v=tuple(v[i]-t*d[i] for i in (0,1))
+    return _vdot(v,v)
+
+
+def _radial_reach(source,receiver,radius):
+    """Strictly positive radial reach, not merely a tangent bounding box."""
+    if any(_inside_contour(receiver,p) for p in source) or any(_inside_contour(source,p) for p in receiver):return True
+    src=_segments(source) or [(source[0],source[0])]
+    dst=_segments(receiver) or [(receiver[0],receiver[0])]
+    limit=radius*radius
+    for a,b in src:
+        if a!=b and any(0<=t<=1 for t in _ray_hits(a,_vector(a,b),receiver)):return True
+        for c,d in dst:
+            if min(_point_segment_distance2(a,c,d),_point_segment_distance2(b,c,d),
+                   _point_segment_distance2(c,a,b),_point_segment_distance2(d,a,b))<limit:return True
+    return False
+
+
+def _pigment_bleed(facts,graph,rid):
+    aspect=Fraction(str(graph['geometry']['canvas_aspect']))
+    receiver=_image_domain(facts,rid,aspect)
+    if not receiver or facts.regions[rid].get('color',{}).get('area')==0:return False
+    for s in facts.regions[rid].get('finish',{}).get('spread',[]):
+        if s['origin']!='pigment-flow' or s.get('weight')==0 or 'radius' not in s or 'region' not in s['source']:continue
+        source=s['source']['region'];r=facts.regions[source]
+        if source==rid:continue
+        domain=_image_domain(facts,source,aspect)
+        if not domain:continue
+        color=_source_color(facts,source);value=r.get('finish',{}).get('input_value')
+        if color is None and value is None:continue
+        if _radial_reach(domain,receiver,Fraction(str(s['radius']))):return True
+    return False
 
 
 def finish_evidence(identity,facts,graph,row):
     ids,_,_=scope_slice(facts,row)
     frame=row['scope']['kind']=='frame'
     local=[(rid,r.get('finish',{})) for rid,r in facts.regions.items() if rid in ids]
+    if identity in ('low-key','high-key'):return _key_area(facts,graph,row,ids,identity)
+    if identity=='film-grain':return _grain_witness(facts,row,ids)
+    if identity=='linework':return _linework(facts,row,ids)
+    if identity=='ink-wash':return _wash_witness(facts,row,ids)
+    if identity=='flat-fill':return any(_flat_fill(facts,rid) for rid,_ in local)
+    if identity=='pigment-bleed':return any(_pigment_bleed(facts,graph,rid) for rid,_ in local)
+    if identity=='tone-compression':
+        return any(_compression(curve,mode) for curve,mode in _effective_maps(facts,local,frame))
     if identity=='vignette':
         f=facts.tone.get('falloff')
         return frame and f is not None and f['center_gain']!=f['edge_gain']
     if identity in ('highlight-bloom','halation','lens-ghost','diffraction-star'):
         return any(_optical(identity,facts,graph,rid) for rid,_ in local)
     if identity=='channel-displacement':
-        maps=[(f.get('channel_offsets',{}),_bounds(facts,rid,point=False)) for rid,f in local]
-        if frame:maps.append((facts.tone.get('channel_offsets',{}),(0,0,1,1)))
-        return any(_channel_visible(offsets,box) for offsets,box in maps)
+        explicit={rid for rid,f in local if 'channel_offsets' in f}
+        candidates=explicit if frame else ids
+        for rid in candidates:
+            offsets=effective_channel_offsets(facts,rid)
+            if len(visible_channel_positions(facts,rid,offsets,allow_unknown=rid in explicit))>=2:return True
+        return frame and not _frame_covered(facts,explicit) and len(
+            visible_channel_positions(facts,None,facts.tone.get('channel_offsets',{})))>=2
     if identity=='posterize':
-        maps=[_effective_curve(f,facts.tone) for _,f in local if 'curve' in f or 'curve_mode' in f]
-        if frame:maps.append(_effective_curve({},facts.tone))
-        return any(mode=='step' and len({y for x,y in curve or []})>=2 for curve,mode in maps)
+        return any(mode=='step' and len({y for x,y in curve or []})>=2 for curve,mode in _effective_maps(facts,local,frame))
     if identity in ('screen-tone','hatching','pixel-grid'):
         kind={'screen-tone':'dot','hatching':'line','pixel-grid':'grid'}[identity]
         for unit in micro_units(facts,graph,row,(kind,)):
@@ -384,7 +686,7 @@ def finish_evidence(identity,facts,graph,row):
             if identity=='screen-tone':return True
             if ('angle_deg' in mark or 'stroke_angle_deg' in f) and f.get('line_weight')!=0:return True
         return False
-    if identity in ('image-overlay','glazing','scumbling','sgraffito','frottage','moire'):
+    if identity in ('image-overlay','glazing','scumbling','sgraffito','frottage','moire','impasto','limited-print'):
         return any(_layer_mechanism(identity,facts,graph,rid) for rid,_ in local)
     return None
 
@@ -563,9 +865,95 @@ def _transform_changes(facts,rid,key):
                for a,b in _active_segments(sorted(times),windows))
 
 
-def motion_evidence(identity,facts,graph,row):
+def _authored_motion(path):
+    return bool(path) and any(p!=path[0] for p in path[1:])
+
+
+def _freeze_witness(facts,graph,rid,stroboscopic):
+    from .visual_precision import track_moves
+    motion=facts.regions[rid].get('motion',{})
+    if motion.get('blur',0)>0 or not (_authored_motion(motion.get('path')) or
+                                     _authored_motion(facts.exposure.get('camera_path'))):
+        return False
+    windows=continuous_track_windows(motion,facts.exposure)
+    if (windows is None or any(track_moves(track[2]) for track in windows)
+            or any(_transform_changes(facts,rid,key) for key in ('scales','angles_deg'))):return False
+    samples=graph['precision']['motion'][rid].get('exposure_samples',[])
+    pulses={tuple(p['relative_offset']) for p in samples}
+    positions=pulses|{tuple(t[2][0]) for t in windows}
+    # A single freeze is one actual relative phase. An explicitly selected
+    # strobe can instead preserve multiple individually crisp pulse phases.
+    return len(positions)==1 or (stroboscopic and len(pulses)>=2)
+
+
+def _trace_witness(facts,rid):
+    motion=facts.regions[rid].get('motion',{})
+    trail=motion.get('trail')
+    if trail is not None and trail!='continuous':return False
+    return (trail=='continuous' or _emitting(facts,rid)) and continuous_motion_witness(facts,rid)
+
+
+def _ancestor(regions,ancestor,rid):
+    while 'parent' in regions[rid]:
+        rid=regions[rid]['parent']
+        if rid==ancestor:return True
+    return False
+
+
+def _background(facts,primary,rid):
+    if primary==rid or _ancestor(facts.regions,primary,rid) or _ancestor(facts.regions,rid,primary):return False
+    a,b=(facts.regions[q] for q in (primary,rid))
+    near,far=facts.axis_distances.get(primary),facts.axis_distances.get(rid)
+    if near is not None and far is not None:
+        if far<near:return False
+        if far>near:return True
+    levels={'near':0,'mid':1,'far':2}
+    la,lb=a.get('layer'),b.get('layer')
+    if la is not None and lb is not None:
+        if levels[lb]<levels[la]:return False
+        if levels[lb]>levels[la]:return True
+    # A declared same depth needs another real foreground/background link.
+    if near is not None and far is not None or la is not None and lb is not None:
+        return any(l['kind']=='occludes' and l.get('coverage')!=0 and
+                   l['from']==primary and l['to']==rid for l in facts.links)
+    return True # independent authored paths can establish background contrast
+
+
+def _panning_witness(facts,graph,ids):
+    from .visual_precision import track_moves,track_length
+    aspect=graph['geometry']['canvas_aspect']
+    for primary in ids:
+        r=facts.regions[primary]
+        if r['role']!='primary':continue
+        windows=continuous_track_windows(r.get('motion',{}),facts.exposure)
+        if windows is None or not any(track_moves(t[1]) for t in windows):continue
+        lengths=[track_length(t[i],aspect) for t in windows for i in (0,2)]
+        if any(v is None for v in lengths) or sum(lengths[1::2])>=sum(lengths[::2]):continue
+        # Actual background streak cannot be supplied by an attached detail
+        # of the moving subject. Unknown background keeps the capture target
+        # but does not certify the visual contrast.
+        for rid in ids:
+            motion=facts.regions[rid].get('motion',{})
+            if not _background(facts,primary,rid) or motion.get('blur')==0:continue
+            background=continuous_track_windows(motion,facts.exposure)
+            if background is None:continue
+            residuals=[track_length(t[2],aspect) for t in background]
+            if all(v is not None for v in residuals) and sum(residuals)>0 and sum(residuals)>=sum(lengths[1::2]):return True
+    return False
+
+def motion_evidence(identity,facts,graph,row,selections=()):
     ids,_,_=scope_slice(facts,row)
     precision=graph['precision']['motion']
+    if identity=='freeze':
+        strobe={rid for s in selections if s['id']=='stroboscopic' for rid in scope_slice(facts,s)[0]}
+        return any(_freeze_witness(facts,graph,rid,rid in strobe) for rid in ids)
+    if identity=='directional-blur':
+        # Trace decoration is distinct from integration blur: trail=none
+        # need not suppress an actual directional smear; explicit blur=0 does.
+        return any(facts.regions[rid].get('motion',{}).get('blur')!=0
+                   and continuous_motion_witness(facts,rid) for rid in ids)
+    if identity=='long-exposure':return any(_trace_witness(facts,rid) for rid in ids)
+    if identity=='panning':return _panning_witness(facts,graph,ids)
     if identity in ('flash-drag','stroboscopic','scan-time'):
         for rid in ids:
             local=precision[rid]

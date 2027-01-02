@@ -10,18 +10,20 @@ from dataclasses import dataclass, field
 import re
 import math
 from .decision_catalog import BY_ID
-from .color_math import palette_metrics
+from .color_math import palette_metrics, color_target_active
 from .composition_evidence import directed_path_witness
 from .relation_scope import scope_slice, color_scope_regions
-from .light_surface_mechanisms import (source_direction, angular_reach, point_factor, transport_details,
+from .light_surface_mechanisms import (source_direction, angular_reach, point_factor, transport_details, rim_contribution,
                                        beam_details, relative_rgb_transfer, enrich_material_relations, shadow_gap)
 from .relation_geometry import area_exceeds_capacity
-from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
+from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights, preferred_anchor_fraction
 
+from .focus_evidence import near_focus_pairs, layered_main, frame_focus_ids
 from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, surface_supports, occlusion_active, space_evidence, equivalent_focal)
 
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
+LANDMARKS = {'face','nose','eye','cheek','mouth'}
 LINKS = {'balances', 'color-context', 'color-gradient', 'color-mix', 'color-overlap', 'connects', 'contacts', 'continues', 'directs', 'frames', 'leads-to', 'mirror', 'occludes', 'projection-edge', 'refracts', 'repeats', 'separates'}
 SHAPES = {'straight','curve','s-curve','c-curve','radial','loop'}
 LIGHT_ROLES = {'key','fill','rim','ambient','practical'}
@@ -34,7 +36,7 @@ COLOR_ROLES = {'dominant','support','accent'}
 ROOT_FIELDS={'regions','links','read_order','lights','shadows'}|ROOT_EXTRA
 COLOR_FIELDS={'hex','role','area'}|set(SCHEMA['region.color'])
 SHADOW_FIELDS={'light','blocker','receiver'}|set(SCHEMA['shadow'])
-REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent','contour'}|REGION_EXTRA
+REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent','contour','landmark'}|REGION_EXTRA
 LIGHT_FIELDS={'id','role','azimuth_deg','elevation_deg','quality','temperature','strength','emitter','effects','color_hex'}|set(SCHEMA['light'])
 LINK_FIELDS={'from','to','kind','shape','points','technique','color_overlap'}|set(SCHEMA['link'])
 SURFACE_FIELDS={'reflectance','transmission','texture','normal','roughness','transmission_factor'}|set(SCHEMA['region.surface'])
@@ -170,6 +172,7 @@ def _inspect(value,facts):
         regions[rid]=r
         if not _choice(r.get('role'),ROLES):add('INVALID_REGION_ROLE',p+'.role','选择 primary、support 或 quiet。')
         elif r['role']=='primary':primary.append(r)
+        if 'landmark' in r and not _choice(r['landmark'],LANDMARKS):add('INVALID_LANDMARK',p+'.landmark','选择已有明示面部结构 face、nose、eye、cheek 或 mouth。')
         if 'layer' in r and not _choice(r['layer'],LAYERS):add('INVALID_LAYER',p+'.layer','选择 near、mid 或 far。')
         if 'box' in r and box_violation(r['box']):add('FRAME_OUT_OF_BOUNDS',p+'.box','已声明框超出画幅，不裁切或拉伸。')
         if 'anchor' in r and not _point(r['anchor']):add('INVALID_ANCHOR',p+'.anchor','须为画内归一化坐标。')
@@ -320,6 +323,7 @@ def _inspect(value,facts):
     if sum('box' in r or 'anchor' in r or (r['role']=='primary' and ('anchor' in author_constraints or 'primary_box' in author_constraints))
            for r in regions.values())>1:derived['multiple_anchors']=True
     if any(r['role']=='support' for r in regions.values()):derived['secondary_region']=True
+    if any(r.get('landmark')=='face' for r in regions.values()):derived['face_receiver']=True
     for l in links:
         if l.get('coverage')==0:continue
         k=l['kind']
@@ -447,13 +451,32 @@ def _focus_intent(focus_decision,rid):
     return local if local is not None else focus_decision.get('focus'),local
 
 
-def _sharp_focus_intent(focus,local_focus,layer):
-    return focus=='deep' or local_focus in {'selective','macro'} or focus=='near' and layer=='near'
+def _focus_planning_context(facts,coords,focus_decision):
+    frame_ids=frame_focus_ids(facts,focus_decision)
+    near=set();far=set();layered=set()
+    scopes=[(focus_decision.get('focus'),frame_ids,True)]
+    scopes.extend((row['targets']['focus'],set(row['scope']['ids']),False)
+                  for row in focus_decision.get('local_targets',[]) if 'focus' in row['targets'])
+    for mode,ids,frame in scopes:
+        if mode=='near':
+            pairs=near_focus_pairs(facts,coords,ids,frame)
+            near.update(a for a,b in pairs)
+            if frame:far.update(b for a,b in pairs)
+        if mode=='layered':
+            main=layered_main(facts,ids)
+            if main is not None:layered.add(main)
+    return near,far,layered
 
 
-def _local_focus_targets(facts,coords,order,focus_decision):
+def _sharp_focus_intent(focus,local_focus,layer,relative_near=False,layered_main=False):
+    return (focus=='deep' or local_focus in {'selective','macro'} or
+            focus=='near' and (layer=='near' or relative_near) or focus=='layered' and layered_main)
+
+
+def _local_focus_targets(facts,coords,order,focus_decision,context):
     """Resolve local intent parent-first; no distance is fabricated."""
     regions=facts.regions
+    near,far,layered=context
     targets={}
     for rid in order:
         r=regions[rid];parent=r.get('parent');layer=coords[rid]['layer']
@@ -462,7 +485,7 @@ def _local_focus_targets(facts,coords,order,focus_decision):
         if 'focus' in r:target={'value':r['focus'],'source':'author'}
         elif 'sharpness' in detail:
             target={'value':'sharp' if detail['sharpness']>=.8 else 'unspecified','source':'author_detail'}
-        elif _sharp_focus_intent(focus,local_focus,layer):
+        elif _sharp_focus_intent(focus,local_focus,layer,rid in near,rid in layered):
             target={'value':'sharp','source':'technique'}
         elif focus=='split':
             target={'value':'sharp','source':'technique'} if facts.focus_planes[rid] is not None else {'value':'unspecified','source':'unbound'}
@@ -475,7 +498,7 @@ def _local_focus_targets(facts,coords,order,focus_decision):
         elif focus in {'selective','layered','edge','macro'} and r['role']=='primary':
             target={'value':'sharp','source':'technique'}
         elif focus=='layered':target={'value':'layered','source':'technique'}
-        elif focus in {'selective','macro'} or (focus=='near' and layer is not None):target={'value':'soft','source':'technique'}
+        elif focus in {'selective','macro'} or (focus=='near' and (layer is not None or rid in far)):target={'value':'soft','source':'technique'}
         else:target={'value':'unspecified','source':'unbound'}
         targets[rid]=target
     return {rid:targets[rid] for rid in regions}
@@ -511,19 +534,14 @@ def _bound_path_ends(facts,selections,primary):
         for i,link in indexed:
             points=link.get('points')
             if (link['kind']=='leads-to' and link['to']==primary and points and points[0]!=points[-1]
-                    and link.get('coverage',1)>0 and directed_path_witness(identity,points)):
+                    and link.get('coverage',1)>0 and directed_path_witness(identity,points,_aspect(facts.aspect_ratio))):
                 ends[i]=points[-1]
     return sorted(ends.items())
 
 
-def color_target_active(palette,rid):
-    """Declared final target color with no explicit zero area; not a pixel measurement."""
-    return rid in palette and palette[rid].get('area')!=0
-
-
 def _bind_separation_cues(links,regions,palette,focus_targets,illumination):
     """Bind local design cues to an authored pair, never assume pixel adjacency."""
-    rim_sources={rid:{e['source'] for e in effects if e['kind']=='rim' and e['active']}
+    rim_sources={rid:{e['source'] for e in effects if rim_contribution(e)}
                  for rid,effects in illumination.items()}
     for link in links:
         if link['kind']!='separates':continue
@@ -644,14 +662,13 @@ def fit_primary(facts,comp,locked,selections,methods):
     # Only an explicit framing or selected spatial placement mechanism with
     # real geometric context may introduce a preference. No default scene,
     # arbitrary focal point, or unrelated framing is supplied.
-    anchors={'centered':.5,'thirds':2/3,'golden-ratio':(math.sqrt(5)-1)/2,'five-grid':.6}
-    chosen=next((k for k in anchors if k in methods),None)
+    chosen=next((k for k in ('centered','thirds','golden-ratio','five-grid') if k in methods),None)
     side=comp.get('negative_space')
     context=(sr is not None or bounded or h is not None or facts.framing is not None or side is not None)
     directed=(chosen is not None and context) or framed or (side is not None and 'negative-space' in methods)
     explicit_frame=facts.framing is not None and (sr is not None or chosen is not None or bounded or lock_a)
     if x is None and (directed or explicit_frame):
-        fraction=anchors.get(chosen,.5)
+        fraction=preferred_anchor_fraction(chosen) if chosen else .5
         if chosen!='centered':
             if side=='right':fraction=1-fraction if chosen else 1/3
             elif side=='left' and chosen is None:fraction=2/3
@@ -806,6 +823,7 @@ def resolve_scene(facts,decisions,selections):
                             (r is primary and ('anchor' in author_constraints or 'primary_box' in author_constraints)))
                             else 'planned' if pt is not None else 'unbound'}
         if 'contour' in r:coords[rid]['contour']=deepcopy(r['contour'])
+        if 'landmark' in r:coords[rid]['landmark']=r['landmark']
     # Carry the tightest known bound on each edge, and its actual author
     # source, through unbounded intermediate regions. No quadratic ancestry
     # copies or invented width for an unknown-width primary.
@@ -875,7 +893,8 @@ def resolve_scene(facts,decisions,selections):
     if primary is not None and primary['id'] in primary_weights and any(w>primary_weights[primary['id']] for rid,w in primary_weights.items() if rid!=primary['id']):
         add('VISUAL_WEIGHT_COMPETITION','regions','辅助区域视觉权重超过主锚点；确认这是有意的审美安排。','warning')
     layers={k:[] for k in ('near','mid','far','unspecified')}
-    focus_targets=_local_focus_targets(facts,coords,order,decisions['focus'])
+    focus_context=_focus_planning_context(facts,coords,decisions['focus'])
+    focus_targets=_local_focus_targets(facts,coords,order,decisions['focus'],focus_context)
     for rid,r in regions.items():
         layers[coords[rid]['layer'] or 'unspecified'].append(rid)
         if r.get('focus')=='soft' and r.get('focus_detail',{}).get('sharpness',0)>=.8:
@@ -883,7 +902,7 @@ def resolve_scene(facts,decisions,selections):
         if r['role']=='primary' and focus_targets[rid]['value']=='soft':
             add('PRIMARY_FOCUS_NOTE','regions','主锚点为柔焦；保留作者创作选择。','warning')
         explicit_focus,local_focus=_focus_intent(decisions['focus'],rid)
-        if _sharp_focus_intent(explicit_focus,local_focus,coords[rid]['layer']) and r.get('focus')=='soft':
+        if _sharp_focus_intent(explicit_focus,local_focus,coords[rid]['layer'],rid in focus_context[0],rid in focus_context[2]) and r.get('focus')=='soft':
             add('FOCUS_EXPRESSION_NOTE','regions.'+rid+'.focus','所选清晰目标与明确局部柔焦有所不同，保留作者的局部表达。','warning')
     areas={};palette={};detail_areas={}
     color_modes={}
@@ -1120,7 +1139,7 @@ def resolve_scene(facts,decisions,selections):
 def relation_catalog():
     """Discoverable machine-readable schema; no content or recommendations."""
     return {'kind':'visual_relation_catalog','root_fields':sorted(ROOT_FIELDS),'region_fields':sorted(REGION_FIELDS),
-            'region_roles':sorted(ROLES),'layers':list(LAYERS),'link_fields':sorted(LINK_FIELDS),
+            'region_roles':sorted(ROLES),'region_landmarks':sorted(LANDMARKS),'layers':list(LAYERS),'link_fields':sorted(LINK_FIELDS),
             'link_kinds':sorted(LINKS),'path_shapes':sorted(SHAPES),'light_fields':sorted(LIGHT_FIELDS),
             'light_roles':sorted(LIGHT_ROLES),'light_qualities':sorted(QUALITIES),
             'light_temperatures':sorted(TEMPERATURES),'light_responses':sorted(RESPONSES),

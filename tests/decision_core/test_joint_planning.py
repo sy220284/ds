@@ -148,7 +148,8 @@ class JointPlanning(unittest.TestCase):
              {'id':'P','role':'primary','box':[.2,.2,1e-200,1e-200]},
              {'id':'F','role':'support','box':[.2,.2,1e-200,1e-200]}],
              'links':[{'kind':'occludes','from':'F','to':'P'}]}}
-        self.assertEqual(design(req)['status'],'valid')
+        out=design(req);self.assertEqual(out['status'],'conditional')
+        self.assertIn('THIRDS_ALIGNMENT_NOTE',{i['code'] for i in out['options'][0]['validation']['issues']})
 
     def test_direct_frame_relation_is_a_preference_not_a_new_hard_parent(self):
         req={'aspect_ratio':'1:1','techniques':['centered','frame-within'],'relations':{

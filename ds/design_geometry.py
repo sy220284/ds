@@ -11,20 +11,45 @@ def _diagonal(anchor):
     return [[round(x+lo,10),round(y+slope*lo,10)], [round(x+hi,10),round(y+slope*hi,10)]]
 
 
-def guides(identities, anchor):
+# One ratio source for mathematical guides and unlocked anchor planning.
+ANCHOR_GUIDES={
+    'thirds':(1/3,2/3),
+    'five-grid':(.2,.4,.6,.8),
+    'centered':(.5,),
+    'golden-ratio':((3-math.sqrt(5))/2,(math.sqrt(5)-1)/2),
+}
+
+
+def preferred_anchor_fraction(identity):
+    return min(v for v in ANCHOR_GUIDES[identity] if v>=.5)
+
+
+def _armature(identity,aspect):
+    # Orthogonal projections of the remaining corners onto a physical
+    # rectangular diagonal. Compute the reciprocal ratio before squaring
+    # so a legitimate very wide/tall canvas does not overflow.
+    inv=1/aspect if aspect>=1 else aspect
+    small=inv*inv/(1+inv*inv)
+    t=small if aspect>=1 else 1-small
+    u=1-t
+    main=[[0,0],[1,1]]
+    reciprocal=[[[0,1],[t,t]],[[1,0],[u,u]]]
+    if identity=='harmonious-triangle':return [main,*reciprocal]
+    second=[[0,1],[1,0]]
+    if t==u:return [main,second]
+    return [main,second,*reciprocal,[[0,0],[t,u]],[[1,1],[u,t]]]
+
+
+def guides(identities, anchor, aspect=1):
     """Explicit normalized guides only for mathematical skeletons. For a
     scene-dependent relation, give an abstract visual attachment route.
     """
     out=[]
     for identity in identities:
         vertical=[];horizontal=[];lines=[];role_path=[]
-        if identity=='thirds':vertical=horizontal=[1/3,2/3]
-        elif identity=='five-grid':vertical=horizontal=[.2,.4,.6,.8]
-        elif identity=='centered':vertical=[.5];horizontal=[.5]
-        elif identity=='golden-ratio':vertical=horizontal=[(3-math.sqrt(5))/2,(math.sqrt(5)-1)/2]
+        if identity in ANCHOR_GUIDES:vertical=horizontal=ANCHOR_GUIDES[identity]
         elif identity=='diagonal':lines=[_diagonal(anchor)] if anchor is not None else []
-        elif identity=='dynamic-symmetry':lines=[[[0,0],[1,1]],[[0,1],[1,0]]]
-        elif identity=='harmonious-triangle':lines=[[[0,0],[1,1]],[[0,1],[.5,.5]],[[1,0],[.5,.5]]]
+        elif identity in ('dynamic-symmetry','harmonious-triangle'):lines=_armature(identity,aspect)
         elif identity=='grid':vertical=horizontal=[.25,.5,.75]
         elif identity=='triangular':role_path=['primary_apex','supporting_anchor','supporting_anchor']
         elif identity=='leading-lines':role_path=['existing_line','primary_anchor']

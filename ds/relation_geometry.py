@@ -27,6 +27,12 @@ def _coverage(source, target):
     return math.prod(fractions),all(math.isclose(f,1,abs_tol=1e-10) for f in fractions)
 
 
+def weighted_center(anchors,weights):
+    """Single scale-stable position/visual-weight calculation for addressed units."""
+    w=max(weights.values());den=sum(v/w for v in weights.values())
+    return [sum(anchors[r][i]*(weights[r]/w) for r in weights)/den for i in (0,1)]
+
+
 def area_exceeds_capacity(area,box,parent_box=None,*,local=False):
     """Compare authored area with the known box upper bound in the same domain."""
     if box is None or local and parent_box is None:return False
@@ -73,8 +79,7 @@ def measure_links(regions, coords, links, aspect):
                     and 'weight' in ra and 'weight' in rb):
                 origin=(.5,.5) if parent is None else anchors[parent]
                 if origin is not None:
-                    w=max(ra['weight'],rb['weight']);wa,wb=ra['weight']/w,rb['weight']/w
-                    c=[(pa[j]*wa+pb[j]*wb)/(wa+wb) for j in (0,1)]
+                    c=weighted_center({a:pa,b:pb},{a:ra['weight'],b:rb['weight']})
                     m['balance_center']=[round(v,10) for v in c]
                     y=_finite(lambda:(c[1]-origin[1])/aspect)
                     if y is not None:m['balance_offset_frame_widths']=[round(c[0]-origin[0],10),round(y,10)]

@@ -65,6 +65,20 @@ def _supports_point(rid,point,facts,*,boundary=False):
     return anchor is not None and _q(anchor)==p
 
 
+def fully_occluded_regions(facts):
+    """Explicit full scene occlusion hides the target and its authored parts."""
+    hidden={l['to'] for l in facts.links if l['kind']=='occludes' and l.get('coverage')==1}
+    children=defaultdict(list)
+    for rid,r in facts.regions.items():children[r.get('parent')].append(rid)
+    pending=list(hidden)
+    while pending:
+        parent=pending.pop()
+        for child in children.get(parent,()):
+            if child not in hidden:
+                hidden.add(child);pending.append(child)
+    return hidden
+
+
 def contact_witness(link,facts,graph):
     """Declared touch/support must bind to both authored visible domains.
 
@@ -121,17 +135,18 @@ def _domain(rid,facts,*,closed=False):
     return [(x,y),(x+w,y),(x+w,y+h),(x,y+h),(x,y)]
 
 
-def contour_shape(points):
-    """Translated/uniformly scaled authored segment geometry, orientation kept."""
+def contour_shape(points,*,normalize=True):
+    """Canonical segment geometry, optionally independent of position/scale."""
     q=list(map(_q,points))
-    x=min(p[0] for p in q);y=min(p[1] for p in q)
-    scale=max(max(p[0] for p in q)-x,max(p[1] for p in q)-y)
-    normalized=[((p[0]-x)/scale,(p[1]-y)/scale) for p in q]
+    if normalize:
+        x=min(p[0] for p in q);y=min(p[1] for p in q)
+        scale=max(max(p[0] for p in q)-x,max(p[1] for p in q)-y)
+        q=[((p[0]-x)/scale,(p[1]-y)/scale) for p in q]
     # A straight edge is unchanged by more collinear samples or a
     # different starting vertex. Canonicalize its exact covered intervals
     # while retaining every gap and every distinct line.
     lines=defaultdict(list)
-    for a,b in _segments(normalized):
+    for a,b in _segments(q):
         if a[0]==b[0]:
             line=(None,a[0]);lo,hi=sorted((a[1],b[1]))
         else:

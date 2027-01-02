@@ -60,12 +60,8 @@ def point_factor(incident,distance):
     return factor if math.isfinite(factor) else None
 
 
-def _positive(e):
-    strength=e.get('effect_strength')
-    if strength is None:strength=e.get('strength')
-    reach=reachable_incidence(e)
-    return (e['active'] and strength is not None and strength>0 and
-            (e['direct'] is not True or e['kind'] not in ('diffuse','specular') or reach is None or reach>0))
+def direct_diffuse(effect):
+    return effect['direct'] is True and effect['kind']=='diffuse' and not effect['path']
 
 
 def _chromaticity(hex_color):
@@ -89,10 +85,36 @@ def sampled_transmission_supported(effect):
                    for p in effect.get('transport',[]))
 
 
+def illumination_supported(effect):
+    """An authored active effect whose known sample path can support evidence."""
+    return effect['active'] and sampled_transmission_supported(effect)
+
+
+def _positive(e):
+    strength=e.get('effect_strength')
+    if strength is None:strength=e.get('strength')
+    reach=reachable_incidence(e)
+    return (illumination_supported(e) and strength is not None and strength>0 and
+            (e['direct'] is not True or e['kind'] not in ('diffuse','specular') or reach is None or reach>0))
+
+
+def rim_contribution(effect):
+    """A positive local rim reached by a known rearward incident direction."""
+    if effect['kind']!='rim' or not _positive(effect):return False
+    points=effect.get('ray_points_m')
+    if points:
+        # The final segment of a declared indirect path, not the original
+        # lamp bearing, establishes the direction at the receiving rim.
+        direction=direction_between(points[-1],points[-2])
+    elif effect['path'] or effect['direct'] is False:return False
+    else:direction=effect['vector']
+    return direction is not None and direction[2]<0
+
+
 def _transmission_paths(effect,regions):
     from .visual_precision import surface_supports
     hops=[p for p in effect['path'] if p['interaction']=='transmission']
-    return bool(hops) and sampled_transmission_supported(effect) and all(
+    return bool(hops) and all(
         surface_supports(regions[p['region']].get('surface',{}),'translucent_surface') for p in hops)
 
 
@@ -119,11 +141,6 @@ def shadow_gap(shadow,facts,graph):
     else:
         gap=-_dot(delta,vector);scope='representative_axis_gap_not_actual_plane'
     return {'projection_gap_m':gap,'gap_scope':scope} if gap is not None and math.isfinite(gap) and gap>0 else {}
-
-
-def directional_shadow_witness(graph,regions,light_ids):
-    return any(s['light'] in light_ids and s['blocker'] in regions and s['receiver'] in regions
-               and s['active'] and s.get('light_vector') is not None for s in graph['shadows'])
 
 
 def _lighting_witness(evidence,row,facts,graph,regions,illumination,light_ids):
@@ -179,7 +196,7 @@ def _lighting_witness(evidence,row,facts,graph,regions,illumination,light_ids):
             for rid,e in rows:
                 points=e.get('ray_points_m')
                 path=e['path']
-                if not points or not path or not sampled_transmission_supported(e):continue
+                if not points or not path:continue
                 # At least one compatible specular/transmission carrier and
                 # distinct recorded rays arriving at the same receiver point.
                 if not all(h['interaction'] in ('transmission','reflection') and
@@ -423,7 +440,7 @@ def _surface_witness(evidence,row,facts,graph,regions,illumination):
             # The addressed material can be a traversed carrier rather than
             # the final illuminated receiver; retain the actual path relation.
             if any(p['region']==rid and p['interaction']=='transmission' and p.get('absorption_per_mm',0)>0
-                   for es in graph['illumination'].values() for e in es if _positive(e) and sampled_transmission_supported(e)
+                   for es in graph['illumination'].values() for e in es if _positive(e)
                    for p in e.get('transport',[])):return True
     return False
 
@@ -433,26 +450,14 @@ def advanced_witness(evidence,row,facts,graph,regions,illumination,light_ids):
     if evidence in {'motivated_light','transmitted_light','colored_shadow','ambient_occlusion',
                     'contact_hardening','wrap_light','distance_falloff','caustics'}:
         return _lighting_witness(evidence,row,facts,graph,regions,illumination,light_ids)
-    if evidence=='pattern_projection':
-        from .visual_precision import surface_supports
-        for rid,entries in illumination.items():
-            for e in entries:
-                carrier=e.get('pattern_source')
-                if carrier is None or carrier==rid or not _positive(e) or e.get('coverage',0)==0:continue
-                r=facts.regions[carrier]
-                if (e['vector'] is not None or 'ray_points_m' in e) and ('contour' in r or surface_supports(r.get('surface',{}),'texture_surface')):return True
-        return directional_shadow_witness(graph,regions,light_ids)
     if evidence=='scattering' and facts.available.get('scattering_medium') is True:
         if any(_positive(e) and any('scattering_angle_deg' in p for p in e.get('transport',[]))
                for es in illumination.values() for e in es):return True
-    if evidence in {'diffuse','transmission'}:
+    if evidence=='diffuse':
         from .visual_precision import surface_supports
-        carrier='diffuse_surface' if evidence=='diffuse' else 'translucent_surface'
-        if any(surface_supports(regions[rid].get('surface',{}),carrier) and any(
+        if any(surface_supports(regions[rid].get('surface',{}),'diffuse_surface') and any(
                    _positive(e) and e['kind']=='diffuse' and any(p.get('subsurface_return') for p in e.get('transport',[])) for e in es)
                for rid,es in illumination.items()):return True
-    if evidence=='texture_direction' and row['scope']['kind']=='regions':
-        return len(regions)>=2 and all(any(c['other_region'] in regions for c in graph['precision']['texture'][rid].get('direction_connections',[])) for rid in regions)
     if evidence in {'anisotropic_specular','fresnel_grazing','fiber_sheen','dual_lobe_highlight',
                     'angle_dependent_color','multiscale_texture','thickness_absorption'}:
         return _surface_witness(evidence,row,facts,graph,regions,illumination)

@@ -267,7 +267,7 @@ class AdvancedLightSurfaceD(unittest.TestCase):
         g=self.verify(b);partition=g['precision']['lighting']['L'][0]['side_comparison'][0]
         self.assertEqual(partition['lit_region'],'P')
         self.assertEqual(partition['larger_projected_side'],'P')
-        del r[1]['parent'];g=self.verify(b)
+        del r[1]['parent'];g=self.verify(b,'conditional')
         self.assertNotIn('side_comparison',g['precision']['lighting']['L'][0])
         r[1]['parent']='G'
         del r[1]['box']

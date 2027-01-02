@@ -74,7 +74,9 @@ def main(argv=None):
             if args.identity is not None and args.identity not in BY_ID:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2
             else:
                 axes={row['axis'] for row in rows}
+                parameter_count=sum(row['entry_kind']=='parameter' for row in rows)
                 out={'kind':'aesthetic_catalog','techniques':rows,'count':len(rows),
+                     'mechanism_count':len(rows)-parameter_count,'parameter_count':parameter_count,
                      'precision_controls':{k:list(v) for k,v in AXIS_CONTROLS.items() if k in axes},
                      'image_quality':'not_inspected'};code=0
         else:

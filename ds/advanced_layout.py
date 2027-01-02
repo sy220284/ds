@@ -5,9 +5,11 @@ from decimal import Decimal
 from itertools import combinations
 import math
 
-from .design_geometry import guides, physical_direction
-from .perceptual_geometry import _q, _segments, _cross, _on_segment, _inside_contour, _supports_point, authored_box, _area2
-from .relation_geometry import area_exceeds_capacity, known_anchors, repeat_chains
+from .design_geometry import ANCHOR_GUIDES, guides, physical_direction
+from .composition_evidence import active_routes, segment_intersection, exact_route, transverse_at
+from .advanced_perception import space_intent
+from .perceptual_geometry import _domain, contour_shape, contour_contains, fully_occluded_regions, _q, _segments, _cross, _on_segment, _inside_contour, _supports_point, authored_box, _area2
+from .relation_geometry import area_exceeds_capacity, known_anchors, repeat_chains, weighted_center
 from .relation_scope import link_applies, scope_slice
 
 LAYOUT_MECHANISMS = frozenset({
@@ -16,12 +18,37 @@ LAYOUT_MECHANISMS = frozenset({
     'outward-radial','register-bands','tessellation','recursive-similarity',
     'grid','isolation-focus','break-rhythm',
 })
-_MEASURED = LAYOUT_MECHANISMS | {'ranked-focus','single-focus','environment-focus','asymmetric','corner-balance',
-                         'rhythm','thirds','five-grid','golden-ratio','diagonal','harmonious-triangle','dynamic-symmetry'}
+_REQUIRED_WITNESS={
+    'single-focus':'priority_leader','ranked-focus':'ranked_regions','environment-focus':'overall_region',
+    'asymmetric':'asymmetric_regions','corner-balance':'corner_region',
+    **{identity:'guide_binding' for identity in (*ANCHOR_GUIDES,'diagonal','harmonious-triangle','dynamic-symmetry')},
+}
+LAYOUT_MECHANISMS=LAYOUT_MECHANISMS | _REQUIRED_WITNESS.keys() | {'contrast-focus','rhythm','negative-space','count-white','open-close'}
 
 
 def _close(a,b):
     return math.isclose(a,b,rel_tol=1e-9,abs_tol=0)
+
+
+def local_domain(rid,coords):
+    parent=coords[rid]['parent']
+    if parent is None:return [0,0,1,1]
+    while parent is not None:
+        r=coords[parent]
+        if r['box'] is not None:return r['box']
+        parent=r['parent']
+    return None
+
+
+def local_anchor(rid,coords):
+    point=coords[rid]['anchor'];domain=local_domain(rid,coords)
+    if point is None or domain is None:return None
+    return [(point[i]-domain[i])/domain[i+2] for i in (0,1)]
+
+
+def layout_record(row,graph):
+    return next((x['witness'] for x in graph['precision'].get('layout',[])
+                 if x['id']==row['id'] and x['scope']==row['scope']),None)
 
 
 def _siblings(row,facts,coords,ids):
@@ -70,13 +97,143 @@ def _attention_measure(facts,graph,ids):
     return result
 
 
-def _paths(links,anchors):
-    for l in links:
-        if l['kind']!='leads-to' or l.get('coverage')==0:continue
-        a,b=l['from'],l['to']
-        p=l.get('points')
-        if p is None and anchors[a] is not None and anchors[b] is not None:p=[anchors[a],anchors[b]]
-        if p and any(x!=p[0] for x in p[1:]):yield l,p
+def _hierarchy_layout(identity,kind,facts,graph,ids,group,hidden):
+    result=_attention_measure(facts,graph,group[0]) if group else {}
+    regions=facts.regions
+    primary=next((r for r in regions if regions[r]['role']=='primary'),None)
+    if kind=='frame':
+        children=defaultdict(list)
+        for rid,r in regions.items():
+            if rid not in hidden and r.get('parent') is not None:children[r['parent']].append(rid)
+        local=[{'parent':p,**m} for p,rs in sorted(children.items()) if len(rs)>=2
+               and (m:=_attention_measure(facts,graph,sorted(rs)))]
+        if local:result['local_groups']=local
+        if primary is None or primary in hidden:return result
+        peers=sorted(r for r in regions if r not in hidden and regions[r].get('parent')==regions[primary].get('parent'))
+        order=[r for r in facts.read_order if r not in hidden]
+        if order and order[0]!=primary:return result
+    else:
+        if group is None:return result
+        peers=group[0];order=[r for r in facts.read_order if r in peers]
+        primary=primary if primary in peers else None
+
+    weights=_weights(facts,graph,peers)
+    tiers=_tiers(weights) if weights is not None else []
+    # Partial author weights are still known comparisons even though they
+    # cannot supply a complete normalized distribution.
+    known={r:regions[r]['weight'] for r in peers if 'weight' in regions[r]}
+    if not known and weights is not None:known=weights
+    if primary in known and any(v>known[primary] and not _close(v,known[primary]) for r,v in known.items() if r!=primary):
+        return result
+    peer_order=[r for r in order if r in peers]
+    if any(known[a]<known[b] and not _close(known[a],known[b]) for i,a in enumerate(peer_order)
+           for b in peer_order[i+1:] if a in known and b in known):return result
+
+    if identity=='single-focus':
+        if len(peers)>=2 and tiers and tiers[0]==[primary] and weights[primary]>0:
+            result['priority_leader']=primary
+    elif identity=='ranked-focus':
+        ranked=(len(tiers)>=2 and
+                (primary is None or primary in tiers[0]) and
+                weights[tiers[0][0]]>0)
+        declared=len(peer_order)>=2 and (primary is None or peer_order[0]==primary)
+        if ranked or declared:
+            result['ranked_regions']=peer_order if declared else [r for tier in tiers for r in tier]
+    else:
+        # An aggregate environmental reader is an explicitly owned
+        # structure, not a content guess from a region identifier.
+        parts=children.get(primary,[])
+        if parts:
+            actual=[r for r in parts if graph['regions'][r]['anchor_source']=='author' or 'contour' in regions[r]]
+            if actual and (not order or any(r in order for r in actual)) and (len(peers)==1 or tiers or primary in order):
+                result['overall_region']=primary
+                result['local_read_regions']=actual
+    return result
+
+
+def _contrast_layout(row,facts,ids,indexed,hidden):
+    if row['scope']['kind']=='frame':
+        ids={r for r in ids if facts.regions[r]['role']=='primary'}
+    for focus in sorted(ids):
+        links=[l for _,l in indexed if l['kind']=='separates' and l.get('coverage')!=0
+               and focus in (l['from'],l['to'])]
+        peers={r for r,v in facts.regions.items() if r!=focus and r not in hidden and v.get('parent')==facts.regions[focus].get('parent')}
+        peers.update(l['to'] if l['from']==focus else l['from'] for l in links)
+        cues=[l['separation_cues'] for l in links]
+        # A scoped bright rim is a separate boundary channel, not the
+        # finish contrast scalar of the entire neighboring area.
+        if row['scope']['kind']=='region' and any(focus in c['differential_rim_sources'] for c in cues):
+            if not any(set(c['differential_rim_sources'])-{focus} for c in cues):
+                return {'focus_region':focus,'contrast_basis':'one_sided_rim'}
+        main=facts.regions[focus].get('finish',{}).get('local_contrast')
+        others={r:facts.regions[r].get('finish',{}).get('local_contrast') for r in peers}
+        known={r:v for r,v in others.items() if v is not None}
+        if main is not None and any(v>main for v in known.values()):continue
+        if any(c['stronger_local_contrast_region'] not in (None,focus) for c in cues):continue
+        if main is not None and any(main>v for v in known.values()):
+            return {'focus_region':focus,'contrast_basis':'author_local_contrast','compared_regions':sorted(known)}
+        if any(focus in c['differential_rim_sources'] for c in cues):
+            return {'focus_region':focus,'contrast_basis':'one_sided_rim'}
+        if any('value' in c['channels'] for c in cues):
+            return {'focus_region':focus,'contrast_basis':'shared_value_boundary'}
+    return None
+
+
+def _balance_layout(identity,row,facts,graph,ids,indexed,group):
+    coords=graph['regions'];anchors=known_anchors(coords);aspect=graph['geometry']['canvas_aspect']
+    candidates=[]
+    if group is not None:candidates.append(group)
+    for _,l in indexed:
+        if l['kind']!='balances' or l.get('coverage')==0:continue
+        a,b=l['from'],l['to'];parent=facts.regions[a].get('parent')
+        if parent==facts.regions[b].get('parent'):
+            domain=local_domain(a,coords)
+            candidates.append((sorted((a,b)),parent,domain))
+    seen=set();fallback=None
+    for members,parent,domain in candidates:
+        key=tuple(members)
+        if key in seen:continue
+        seen.add(key);weights=_weights(facts,graph,members)
+        if domain is None or weights is None or max(weights.values())<=0 or any(anchors[r] is None for r in members):continue
+        if len({tuple(anchors[r]) for r in members})<2:continue
+        center=weighted_center(anchors,weights)
+        witness={'regions':members,'balance_center':center,
+                 'domain_offset':[center[i]-(domain[i]+domain[i+2]/2) for i in (0,1)]}
+        if identity=='asymmetric':
+            if fallback is None:fallback=witness
+            offsets=[[anchors[r][i]-(domain[i]+domain[i+2]/2) for r in members] for i in (0,1)]
+            if not any(min(axis)<0<max(axis) for axis in offsets):continue
+            def same(a,b):
+                if not _close(weights[a],weights[b]):return False
+                ca,cb=(facts.regions[r].get('color',{}) for r in (a,b))
+                return ('hex' not in ca or 'hex' not in cb or ca.get('area')==0 or cb.get('area')==0 or
+                        ca['hex'].casefold()==cb['hex'].casefold())
+            if _symmetry('axial-symmetry',members,anchors,domain,aspect,facts,coords,same) is None:
+                witness['asymmetric_regions']=members
+                return witness
+        else:
+            # The smaller carrier is genuinely cornerward: in each axis it
+            # is nearer its adjacent boundary than to the domain midline.
+            # This is a geometric relation, not an aesthetic distance cutoff.
+            x,y,w,h=_q(domain)
+            local={r:((Fraction(str(anchors[r][0]))-x)/w,(Fraction(str(anchors[r][1]))-y)/h) for r in members}
+            for a,b in combinations(members,2):
+                polys=[_polygon(facts.regions[r].get('contour',[])) for r in (a,b)]
+                if all(poly is not None for poly in polys):
+                    areas=[_area2(poly) for poly in polys];basis='closed_contour'
+                else:
+                    boxes=[authored_box(r,facts) for r in (a,b)]
+                    if any(box is None for box in boxes):continue
+                    areas=[_q(box[2:])[0]*_q(box[2:])[1] for box in boxes];basis='authored_box_extent'
+                if areas[0]==areas[1]:continue
+                small,big=(a,b) if areas[0]<areas[1] else (b,a);sa,ba=sorted(areas)
+                if weights[small]<=0 or Fraction(str(weights[small]))*ba<=Fraction(str(weights[big]))*sa:continue
+                u,v=local[small],local[big];half=Fraction(1,2)
+                if (all(min(t,1-t)<abs(t-half) for t in u) and
+                        all((x-half)*(y-half)<0 for x,y in zip(u,v))):
+                    witness.update(corner_region=small,counterweight_region=big,area_basis=basis)
+                    return witness
+    return fallback
 
 
 def _route_endpoints(l,p,facts,anchors):
@@ -117,7 +274,7 @@ def _extent_compatible(turn,first,second,aspect):
     return all(abs(p-q)<=max(p,q)/10**9 for p,q in pairs)
 
 
-def _symmetry(kind,ids,anchors,domain,aspect,facts,coords):
+def _symmetry(kind,ids,anchors,domain,aspect,facts,coords,compatible=lambda a,b:True):
     if domain is None or any(anchors[r] is None for r in ids):return None
     center=[domain[i]+domain[i+2]/2 for i in (0,1)]
     pts=_point_vectors([anchors[r] for r in ids],center,aspect)
@@ -129,7 +286,7 @@ def _symmetry(kind,ids,anchors,domain,aspect,facts,coords):
         if not _close(abs(turn),1):continue
         transformed=[turn*z.conjugate() if kind=='axial-symmetry' else turn*z for z in pts]
         if not any(abs(a-b)>1e-9 for a,b in zip(pts,transformed)):continue
-        if not _match(transformed,pts,lambda i,j:_extent_compatible(turn,boxes[i],boxes[j],aspect)):continue
+        if not _match(transformed,pts,lambda i,j:_extent_compatible(turn,boxes[i],boxes[j],aspect) and compatible(ids[i],ids[j])):continue
         angle=math.degrees(math.atan2(turn.imag,turn.real))%360
         if kind=='axial-symmetry':
             axis='horizontal' if abs(turn-1)<=1e-9 else 'vertical' if abs(turn+1)<=1e-9 else 'oblique'
@@ -138,20 +295,8 @@ def _symmetry(kind,ids,anchors,domain,aspect,facts,coords):
     return None
 
 
-def _intersection(a,b,c,d,*,inclusive=False):
-    """Exact proper crossing of two segments, excluding shared endpoints."""
-    ab=[b[i]-a[i] for i in (0,1)];cd=[d[i]-c[i] for i in (0,1)]
-    det=ab[0]*cd[1]-ab[1]*cd[0]
-    if not det:return None
-    delta=[c[i]-a[i] for i in (0,1)]
-    t=(delta[0]*cd[1]-delta[1]*cd[0])/det
-    u=(delta[0]*ab[1]-delta[1]*ab[0])/det
-    inside=(0<=t<=1 and 0<=u<=1) if inclusive else (0<t<1 and 0<u<1)
-    return tuple(a[i]+t*ab[i] for i in (0,1)) if inside else None
-
-
 def _touch(a,b,c,d):
-    return (_intersection(a,b,c,d) is not None or _on_segment(a,b,c) or _on_segment(a,b,d)
+    return (segment_intersection(a,b,c,d) is not None or _on_segment(a,b,c) or _on_segment(a,b,d)
             or _on_segment(c,d,a) or _on_segment(c,d,b))
 
 
@@ -212,35 +357,15 @@ def _spiral(paths,anchors,aspect):
     return None
 
 
-def _arms(route,point):
-    """Incident ray pairs at actual path-interior crossings, even at samples."""
-    for i,p in enumerate(route[1:-1],1):
-        if p==point:yield route[i-1],route[i+1]
-    for a,b in _segments(route):
-        if point!=a and point!=b and _on_segment(a,b,point):yield a,b
-
-
-def _transverse(first,second,point):
-    for arms_a in _arms(first,point):
-        for arms_b in _arms(second,point):
-            rays=[(tuple(p[i]-point[i] for i in (0,1)),role) for role,arms in enumerate((arms_a,arms_b)) for p in arms]
-            # Coincident half-rays are contacts/overlap, not four distinct arms.
-            if any(a[0]*b[1]==a[1]*b[0] and sum(u*v for u,v in zip(a,b))>0
-                   for (a,_),(b,_) in combinations(rays,2)):continue
-            order=sorted((math.atan2(float(y/max(abs(x),abs(y))),float(x/max(abs(x),abs(y)))),r) for (x,y),r in rays)
-            if all(a[1]!=b[1] for a,b in zip(order,order[1:]+order[:1])):return True
-    return False
-
-
 def _cross_path(paths,facts,anchors,ids,kind):
     routes=[]
     for _,p in paths:
-        q=list(map(_q,p));routes.append([v for i,v in enumerate(q) if i==0 or v!=q[i-1]])
+        routes.append(exact_route(p))
     for first,second in combinations(routes,2):
         for a,b in _segments(first):
             for c,d in _segments(second):
-                point=_intersection(a,b,c,d,inclusive=True)
-                if point is None or not _transverse(first,second,point):continue
+                point=segment_intersection(a,b,c,d,inclusive=True)
+                if point is None or not transverse_at(first,second,point):continue
                 carriers=[r for r in sorted(ids) if facts.regions[r]['role']!='quiet' and
                           (anchors[r] is not None and _q(anchors[r])==point or
                            (kind!='frame' or facts.regions[r]['role']=='primary') and _supports_point(r,point,facts))]
@@ -431,28 +556,77 @@ def _grid(ids,anchors,facts,coords):
     return None
 
 
-def _guide_measure(identity,ids,anchors,paths,graph):
-    anchor=graph['geometry']['anchor']
-    guide=guides([identity],anchor)[0]
-    axes=[guide['vertical_guides'],guide['horizontal_guides']]
-    aligned={rid:[i for i in (0,1) if any(math.isclose(anchors[rid][i],v,rel_tol=1e-9,abs_tol=0)
-                                                 for v in axes[i])]
-             for rid in sorted(ids) if anchors[rid] is not None}
-    aligned={r:v for r,v in aligned.items() if v}
+def _guide_measure(row,facts,coords,ids,anchors,paths,graph):
+    identity=row['id'];kind=row['scope']['kind'];aspect=graph['geometry']['canvas_aspect']
+    anchor=graph['geometry']['anchor'] if kind=='frame' else local_anchor(row['scope']['ids'][0],coords)
+    if anchor is None:return None
+    g=guides([identity],anchor,aspect)[0]
+    axes=[g['vertical_guides'],g['horizontal_guides']]
+    witness={}
+    if identity in ANCHOR_GUIDES:
+        # Centered owns a main vertical axis; ratio guides can address an
+        # explicitly aligned horizontal or vertical partition.
+        dims=(0,) if identity=='centered' else (0,1)
+        def guide_alignment(point):
+            offsets=[min((point[i]-v for v in axes[i]),key=abs) for i in dims]
+            return offsets,[i for i,d in zip(dims,offsets) if abs(d)<=1e-9]
+        offsets,aligned=guide_alignment(anchor)
+        primary=next((r for r in facts.regions if facts.regions[r]['role']=='primary'),None)
+        rid=primary if kind=='frame' else row['scope']['ids'][0]
+        authored=(rid is not None and anchors[rid] is not None or
+                  kind=='frame' and 'anchor' in facts.constraints)
+        witness.update(anchor=anchor,anchor_guide_offsets=offsets,
+                       anchor_basis='author' if authored else 'design')
+        if aligned:witness['aligned_axes']=aligned
+        region_matches={r:match for r in sorted(ids) if anchors[r] is not None
+                        and (point:=anchors[r] if kind=='frame' else local_anchor(r,coords)) is not None
+                        and (match:=guide_alignment(point)[1])}
+        if region_matches:witness['anchors_on_guides']=region_matches
+        if (rid is None or rid in ids) and (aligned or not authored):witness['guide_binding']='actual_anchor' if authored else 'planned_placement'
+        return witness
+
     matches=[]
     for l,p in paths:
-        for i,line in enumerate(guide['line_segments']):
+        for i,line in enumerate(g['line_segments']):
             a,b=map(_q,line)
             if any(_on_segment(a,b,c) and _on_segment(a,b,d) for c,d in _segments(list(map(_q,p)))):
                 matches.append({'from':l['from'],'to':l['to'],'guide_index':i})
-    return {k:v for k,v in {'anchors_on_guides':aligned,'routes_on_guides':matches}.items() if v}
+    if matches:witness['routes_on_guides']=matches
+    if identity=='diagonal' and paths:
+        diagonals=[{'from':l['from'],'to':l['to']} for l,p in paths if any(a[0]!=b[0] and a[1]!=b[1] for a,b in zip(p,p[1:]))]
+        if diagonals:witness.update(guide_binding='actual_diagonal_route',diagonal_routes=diagonals)
+    else:
+        # Mathematical scaffold itself is an explicit guide, not evidence
+        # that any authored visual line follows it.
+        witness['guide_binding']='actual_matching_routes' if matches else 'mathematical_guide'
+    return witness
 
 
-def _rhythm_measure(facts,coords,graph,indexed):
+def _domain_signature(rid,facts):
+    points=_domain(rid,facts)
+    if not points:return None
+    x,y=zip(*points)
+    return min(x),min(y),max(x),max(y),contour_shape(points)
+
+
+def _rhythm_measure(facts,graph,indexed,anchors):
     measured=graph['precision']['composition'];links=graph['links']
+    pairs=[];active=set()
+    for i,l in indexed:
+        if l['kind']!='repeats' or l.get('coverage')==0:continue
+        a,b=l['from'],l['to']
+        if anchors[a] is not None and anchors[b] is not None and anchors[a]!=anchors[b]:
+            basis='authored_spacing'
+        elif (ba:=authored_box(a,facts)) is not None and (bb:=authored_box(b,facts)) is not None and ba!=bb:
+            basis='authored_extent'
+        elif (ca:=_domain_signature(a,facts)) and (cb:=_domain_signature(b,facts)) and ca!=cb:
+            basis='authored_shape'
+        else:continue
+        pairs.append({'from':a,'to':b,'basis':basis});active.add(i)
+    if not pairs:return None
     witnesses=[]
     for chain in repeat_chains(indexed):
-        if len(chain)<2:continue
+        if len(chain)<2 or not set(chain)<=active:continue
         ids=[links[chain[0]]['from'],*(links[i]['to'] for i in chain)]
         witness={'regions':ids}
         gaps=[measured[i].get('geometry',{}).get('anchor_distance_frame_widths') for i in chain]
@@ -473,44 +647,111 @@ def _rhythm_measure(facts,coords,graph,indexed):
             if (len(values)>=4 and all(v is not None for v in values) and values[0]!=values[1]
                     and all(v==values[i%2] for i,v in enumerate(values))):witness[channel+'_alternation']=True
         if len(witness)>1:witnesses.append(witness)
-    return {'chains':witnesses} if witnesses else None
+    return {'pairs':pairs,**({'chains':witnesses} if witnesses else {})}
 
 
-def _layout_witness(row,facts,graph,decisions):
+def _occupied_margin(side,ids,primary,facts,graph):
+    """A known stronger visible domain fully occupying the claimed margin."""
+    box=graph['geometry']['primary_box']
+    if box is None:return False
+    x,y,w,h=_q(box)
+    left,top,right,bottom={'left':(0,0,x,1),'right':(x+w,0,1,1),
+                           'top':(0,0,1,y),'bottom':(0,y+h,1,1)}[side]
+    margin=[(left,top),(right,top),(right,bottom),(left,bottom),(left,top)]
+    for rid in ids-{primary}:
+        region=facts.regions[rid]
+        if region['role']=='quiet' or region.get('parent')!=facts.regions[primary].get('parent'):continue
+        weights=_weights(facts,graph,(primary,rid))
+        if weights is None or weights[rid]<=weights[primary]:continue
+        poly=_polygon(region.get('contour',[]))
+        if poly is not None and contour_contains(poly,margin):return True
+    return False
+
+
+def _space_layout(row,facts,graph,ids,indexed,group,anchors,aspect,hidden):
     identity=row['id'];kind=row['scope']['kind']
-    ids,indexed,_=scope_slice(facts,row,graph['links'])
+    explicit=space_intent(row,facts,graph,hidden)
+    if explicit is not None:
+        if explicit:return {'negative_shape_basis':'directional_clearance' if identity=='negative-space' else 'complementary_shape'}
+        return None
+    if identity=='negative-space':
+        if kind=='frame':
+            side=facts.constraints.get('negative_space');margins=graph['geometry']['margins']
+            primary=next((r for r in ids if facts.regions[r]['role']=='primary'),None)
+            if primary is None or not side or margins is None:return None
+            opposite={'left':'right','right':'left','top':'bottom','bottom':'top'}
+            if side in opposite and margins[side] is not None and margins[side]>0:
+                other=margins[opposite[side]]
+                if (other is None or margins[side]>=other) and not _occupied_margin(side,ids,primary,facts,graph):
+                    return {'negative_shape_basis':'declared_frame_clearance','side':side}
+            elif side=='balanced' and all(margins[s] is not None and margins[s]>0
+                                          and not _occupied_margin(s,ids,primary,facts,graph) for s in margins):
+                return {'negative_shape_basis':'declared_frame_clearance','side':side}
+        elif kind=='region':
+            rid=next(iter(ids))
+            if facts.regions[rid]['role']=='quiet' and _domain(rid,facts,closed=True):
+                return {'negative_shape_basis':'declared_local_quiet_shape','region':rid}
+        return None
+    if identity=='count-white':
+        candidates=[]
+        if group:candidates.append(group[0])
+        candidates.extend([l['from'],l['to']] for _,l in indexed
+                          if l['kind']=='balances' and l.get('coverage')!=0)
+        for members in candidates:
+            if len({facts.regions[r].get('parent') for r in members})!=1:continue
+            weights=_weights(facts,graph,members)
+            if weights is None or any(anchors[r] is None for r in members):continue
+            quiet=[r for r in members if facts.regions[r]['role']=='quiet' and
+                   weights[r]>0 and _domain(r,facts,closed=True)]
+            opposed=[r for r in members if facts.regions[r]['role']!='quiet' and weights[r]>0]
+            if quiet and opposed and any(anchors[a]!=anchors[b] for a in quiet for b in opposed):
+                return {'negative_shape_basis':'weighted_quiet_shape','quiet_regions':quiet,
+                        'balance_center':weighted_center(anchors,weights)}
+        return None
+    orders=[]
+    author=[r for r in facts.read_order if r in ids]
+    if len(author)>=4:orders.append(author)
+    links=graph['links']
+    orders.extend([links[chain[0]]['from'],*(links[i]['to'] for i in chain)] for chain in repeat_chains(indexed) if len(chain)>=3)
+    for members in orders:
+        if any(anchors[r] is None for r in members):continue
+        points=list(map(_q,(anchors[r] for r in members)));a=Fraction(str(aspect))
+        gaps=[(x-u)**2+((y-v)/a)**2 for (x,y),(u,v) in zip(points,points[1:])]
+        if not all(g>0 for g in gaps):continue
+        trend=['same' if abs(g-h)<=max(g,h)/10**9 else 'opening' if h>g else 'closing'
+               for g,h in zip(gaps,gaps[1:])]
+        if {'opening','closing'}<=set(trend):
+            return {'read_order':members,'gap_pattern':trend}
+    return None
+
+
+def _layout_witness(row,facts,graph,decisions,hidden):
+    identity=row['id'];kind=row['scope']['kind']
+    neighbors=('separates',) if identity=='contrast-focus' else ()
+    ids,indexed,_=scope_slice(facts,row,graph['links'],neighbors=neighbors)
+    ids-=hidden
+    indexed=[(i,l) for i,l in indexed if not {l['from'],l['to']}&hidden]
+    if not ids and facts.regions:return None
     coords=graph['regions'];anchors=known_anchors(coords);aspect=graph['geometry']['canvas_aspect']
     links=[l for _,l in indexed]
     if identity in {'isolation-focus','break-rhythm'} and kind=='link':
         if not links or links[0]['kind']!='repeats' or links[0].get('coverage')==0:return None
         # Explicit relation selects its connected repeated group, but only an
         # outlier at an addressed endpoint can witness the selected role.
-        links=[l for l in graph['links'] if link_applies(identity,l)]
-    paths=list(_paths(links,anchors))
+        links=[l for l in graph['links'] if link_applies(identity,l) and not {l['from'],l['to']}&hidden]
+    paths=list(active_routes(links,anchors))
     group=_siblings(row,facts,coords,ids)
-    if identity in {'polycentric-focus','all-over-focus','hieratic-scale','axial-symmetry','rotational-symmetry','tessellation','grid',
-                    'ranked-focus','single-focus','environment-focus','asymmetric','corner-balance'}:
-        if identity in {'ranked-focus','single-focus','environment-focus'}:
-            result=_attention_measure(facts,graph,group[0]) if group else {}
-            if kind=='frame':
-                children=defaultdict(list)
-                for rid,r in facts.regions.items():
-                    if r.get('parent') is not None:children[r['parent']].append(rid)
-                local=[{'parent':p,**m} for p,rs in sorted(children.items()) if len(rs)>=2
-                       and (m:=_attention_measure(facts,graph,sorted(rs)))]
-                if local:result['local_groups']=local
-            if kind!='frame' and identity=='ranked-focus' and len(result.get('read_tiers',[]))<2 and 'author_group_read_order' not in result:
-                return None
-            return result
+    if identity in ('single-focus','ranked-focus','environment-focus'):
+        return _hierarchy_layout(identity,kind,facts,graph,ids,group,hidden)
+    if identity=='contrast-focus':return _contrast_layout(row,facts,ids,indexed,hidden)
+    if identity in {'negative-space','count-white','open-close'}:
+        return _space_layout(row,facts,graph,ids,indexed,group,anchors,aspect,hidden)
+    if identity in ('asymmetric','corner-balance'):
+        return _balance_layout(identity,row,facts,graph,ids,indexed,group)
+    if identity in {'polycentric-focus','all-over-focus','hieratic-scale','axial-symmetry','rotational-symmetry','tessellation','grid'}:
         if group is None:return None
         members,parent,domain=group
         weights=_weights(facts,graph,members)
-        if identity in {'asymmetric','corner-balance'}:
-            if domain is None or weights is None or max(weights.values())<=0 or any(anchors[r] is None for r in members):return None
-            w=max(weights.values());den=sum(v/w for v in weights.values())
-            center=[sum(anchors[r][i]*(weights[r]/w) for r in members)/den for i in (0,1)]
-            return {'regions':members,'balance_center':center,
-                    'domain_offset':[center[i]-(domain[i]+domain[i+2]/2) for i in (0,1)]}
         if identity in {'axial-symmetry','rotational-symmetry'}:return _symmetry(identity,members,anchors,domain,aspect,facts,coords)
         if identity=='tessellation':return _tessellation(facts,members,domain,parent)
         if identity=='grid':return _grid(members,anchors,facts,coords)
@@ -573,19 +814,22 @@ def _layout_witness(row,facts,graph,decisions):
     if identity=='register-bands':return _bands(facts,coords,ids,aspect)
     if identity=='recursive-similarity':return _recursive(facts,anchors,ids,aspect)
     if identity in {'isolation-focus','break-rhythm'}:return _isolation(identity,facts,coords,ids,links,anchors,aspect,kind)
-    if identity=='rhythm':return _rhythm_measure(facts,coords,graph,indexed)
-    return _guide_measure(identity,ids,anchors,paths,graph)
+    if identity=='rhythm':return _rhythm_measure(facts,graph,indexed,anchors)
+    return _guide_measure(row,facts,coords,ids,anchors,paths,graph)
 
 
 def resolve_layout(facts,graph,selections,decisions):
     """Single derived witness pass; the engine and replay consume this view."""
-    rows=[]
+    rows=[];hidden=fully_occluded_regions(facts)
     for row in selections:
-        if row['id'] not in _MEASURED:continue
-        witness=_layout_witness(row,facts,graph,decisions)
+        if row['id'] not in LAYOUT_MECHANISMS:continue
+        witness=_layout_witness(row,facts,graph,decisions,hidden)
         if witness:rows.append({'id':row['id'],'scope':row['scope'],'witness':witness})
     return rows
 
 
 def layout_bound(row,graph):
-    return any(x['id']==row['id'] and x['scope']==row['scope'] for x in graph['precision'].get('layout',[]))
+    witness=layout_record(row,graph)
+    if witness is None:return False
+    required=_REQUIRED_WITNESS.get(row['id'])
+    return required is None or required in witness

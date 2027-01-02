@@ -233,7 +233,9 @@ class AdvancedLayoutA(unittest.TestCase):
         self.assertEqual(pattern['gap_trend'],'increasing')
         self.assertTrue(pattern['color_alternation'])
         p=report('rhythm',regs,edges,scope={'regions':['B','C']})
-        self.assertNotIn('layout',p['relations']['precision'])
+        witness=p['relations']['precision']['layout'][0]['witness']
+        self.assertNotIn('chains',witness)
+        self.assertEqual(witness['pairs'],[{'from':'B','to':'C','basis':'authored_spacing'}])
 
     def test_incomplete_author_weights_do_not_become_weighted_rank(self):
         regs=[reg('P','primary',weight=2,attention={'contrast':.7}),

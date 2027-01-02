@@ -2,7 +2,7 @@
 
 ## 三条入口
 
-- `ds catalog --axis AXIS`、`--id ID`、`--query TEXT` 查看技法和职责；`--relations` 查看结构化输入。已存在的 ID 与筛选条件不匹配时返回空目录；不存在的 ID 才报未知技法。目录不选技法、不分配题材、不排序成图质量。
+- `ds catalog --axis AXIS`、`--id ID`、`--query TEXT` 查看技法和职责；`--relations` 查看结构化输入。已存在的 ID 与筛选条件不匹配时返回空目录；不存在的 ID 才报未知技法。目录不选技法、不分配题材、不排序成图质量。`count` 为当前筛选的全部入口数，`mechanism_count`、`parameter_count` 分别计数。每项 `entry_kind` 标记独立机制（`mechanism`）或参数型软目标（`parameter`）。
 - `ds design FILE|-` 采用明确选择的技法、视觉约束和关系，输出一个有效或有条件的设计；真正的矛盾则返回无效。
 - `ds validate FILE|-` 从作者原始简报重新计算并对账派生结果，不信任旧验收记号。
 
@@ -59,7 +59,7 @@
 
 ## 输出与重放
 
-报告 `kind=aesthetic_decisions`，协议版本 3；`options` 恰有一个有效或条件设计（无效为空）。设计中 `author_brief` 完整保留原始作者输入，不回注推导的载体、默认画幅或设计结果。十维 `decisions` 是同一状态的稀疏视图；作用域选择与机制证据在 `technique_receipts` 中定位。统一 `relations` 返回可由已声明事实支持的几何和精细关系。未知值不等于否定或实际测量不合格。
+报告 `kind=aesthetic_decisions`，协议版本 3；`options` 恰有一个有效或条件设计（无效为空）。设计中 `author_brief` 完整保留原始作者输入，不回注推导的载体、默认画幅或设计结果。十维 `decisions` 是同一状态的稀疏视图；作用域选择与机制证据在 `technique_receipts` 中定位。统一 `relations` 返回可由已声明事实支持的几何和精细关系。未知值不等于否定或实际测量不合格。参数入口绑定表示目标赋值而非独立视觉机制成立；局部参数入口继续通过原有 scope 和 local_targets 表达，不自动提升为全局作者硬锁。机制证据应区分实际已知反向事实、可规划的目标与尚待确认的视觉载体。
 
 `valid` 表示当前证据支持所选设计且没有明确冲突；`conditional` 表示还有所选技术所需的证据或绑定，`invalid` 为结构或明确语义矛盾。艺术选择的非阻断诊断不会修改作者锁。导出始终 `image_quality=not_inspected`。重放验证来源与导出的一致性，不是作者签名认证，也不证明实际生图质量。历史 v2 报告重新使用原始简报生成，不存在双协议兼容通路。
 

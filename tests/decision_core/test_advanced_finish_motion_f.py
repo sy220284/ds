@@ -420,7 +420,7 @@ class CrossReviewF(unittest.TestCase):
         self.assertEqual(receipt(result('sgraffito',rs)),'conditional')
 
     def test_transform_and_legacy_blur_require_positive_active_window(self):
-        rs=[region('A','primary',box=[.2,.2,.3,.3],motion={'path':[[.2,.2],[.2,.2],[.8,.2]],'interval_s':1})]
+        rs=[region('A','primary',box=[.2,.2,.3,.3],motion={'path':[[.2,.2],[.2,.2],[.8,.2]],'interval_s':1,'trail':'continuous'})]
         for ident,key,values in (('zoom-burst','scales',[1,1,2]),('rotation-blur','angles_deg',[0,0,90])):
             exp={'duration_s':1,'interval_s':1,'transform':{'center':[.5,.5],key:values},
                  'sampling':{'continuous_weight':0,'pulses':[{'time_s':.5,'weight':1}]}}

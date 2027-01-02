@@ -87,8 +87,8 @@ def schema():
                      'index':'zero-based nonnegative integer','curve':'strictly increasing input in [0,1], output in [0,1]',
                      'path':'at least two frame-normalized points, sampled at equal time intervals for motion',
                      'image_mark':'{kind: dot|line|grid, period: positive frame widths, coverage: 0–1, angle_deg?: finite}',
-                     'image_spread':'ordered source ({region} or {light}), origin (diffusion|film-base|lens-reflection|aperture), weight?: 0–1, radius?: positive frame widths, offsets?: signed points, rays_deg?: angles',
-                     'image_layers':'ordered {source: region ID, operation: over|transmit|deposit|remove|transfer, opacity: 0–1, coverage: 0–1, path?: frame points}',
+                     'image_spread':'ordered source ({region} or {light}), origin (diffusion|film-base|lens-reflection|aperture|pigment-flow), weight?: 0–1, radius?: positive frame widths, offsets?: signed points, rays_deg?: angles',
+                     'image_layers':'ordered {source: region ID, operation: over|transmit|deposit|remove|transfer, opacity: 0–1, coverage: 0–1, path?: frame points, relief_height_frame_widths?: nonnegative authored deposit height}',
                      'image_falloff':'{center: signed frame point, center_gain: nonnegative, edge_gain: nonnegative}',
                      'channel_offsets':'at least two of r/g/b with signed frame displacement vectors',
                      'exposure_sampling':'{continuous_weight?: 0–1 scalar or equally spaced samples, pulses?: [{time_s: nonnegative seconds, weight: 0–1, light?: light ID}]}',
@@ -119,6 +119,7 @@ def schema():
                          'link.kind.color-overlap':'pictorial overlap of two colors with a declared intersection color, not physical transmission',
                          'region.motion.path':'authored projected positions before camera displacement; same interval as exposure.camera_path for subtraction',
                          'region.contour':'known ordered frame boundary points; open fragments or expressly closed start=end; not an inferred mask',
+                         'region.landmark':'author-declared face, nose, eye, cheek or mouth; local anchors/contours and parent ownership, never ID inference',
                          'link.contact_point':'same visible normalized touch/support point on both explicitly related regions',
                          'link.point_m':'optional contact position in camera coordinates, checked against known support plane',
                          'shadow.contact_point':'declared projected shadow start on receiver; can correspond to an explicit contact',
@@ -212,6 +213,13 @@ def surface_supports(surface,carrier):
         'translucent_surface':('transmission',{'translucent','transparent'}),
     }[carrier]
     return surface.get(field) in choices
+
+
+def visible_texture(surface):
+    """A declared texture with a possible nonzero visible contrast."""
+    contrast=[surface['texture_contrast']] if 'texture_contrast' in surface else []
+    contrast.extend(b['contrast'] for b in surface.get('texture_bands',[]))
+    return surface_supports(surface,'texture_surface') and (not contrast or any(v>0 for v in contrast))
 
 
 def effect_active(light,effect,regions,*,beam=None):
@@ -336,10 +344,10 @@ def equivalent_focal(opt):
 def _distance(s,fallback=None):
     return s.get('distance_m',s.get('position_m',[None,None,fallback])[2])
 
-def _finite_calc(fn):
+def _finite_calc(fn, *, rounded=True):
     try:
         v=fn()
-        return (round(v,10) or v) if number(v) else None
+        return ((round(v,10) or v) if rounded else v) if number(v) else None
     except (OverflowError,ZeroDivisionError,ValueError):
         return None
 
@@ -437,6 +445,8 @@ def _parent_motion(motion,parent,exposure,aspect):
 # Each space method refers to its own visible mechanism, rather than treating
 # "deep" as sufficient evidence of seven different spatial decisions.
 SPACE_CONTROLS={
+    'layered':('distance_m','anchor','box','detail_retention'),
+    'flat-space':('distance_m','extent_m','projected_extent_mm','contrast_retention','anchor','box'),
     'scale-depth':('distance_m','extent_m','projected_extent_mm'),
     'air-perspective':('distance_m','haze','contrast_retention','saturation_retention','detail_retention'),
     'texture-depth':('distance_m','texture_period_mm','projected_period_mm','texture_period_frame','texture_contrast'),
@@ -531,7 +541,7 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect, illumina
         hierarchy[rid]={'channels':deepcopy(a),'weighted_target':weighted,
                         'box_area_upper_bound':round(box[2]*box[3],10) if box else None,
                         'scope':'authored_attention_not_saliency_prediction'}
-        magnification=_finite_calc(lambda:(focal/1000)/(d-focal/1000)) if region_physical and d is not None and d>focal/1000 else None
+        magnification=_finite_calc(lambda:(focal/1000)/(d-focal/1000),rounded=False) if region_physical and d is not None and d>focal/1000 else None
         projected_extent=_finite_calc(lambda:s['extent_m']*1000*magnification) if magnification is not None and 'extent_m' in s else None
         space[rid]={**deepcopy(s),'distance_m':d,'distance_relative_to_primary':_finite_calc(lambda:d/dist) if d is not None and dist is not None else None,
                     'projected_extent_mm':projected_extent,'projection_scope':'frontoparallel_thin_lens_approximation'}
@@ -545,7 +555,7 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect, illumina
         if tilted:
             # N·(position - plane point [0,0,fd]) = 0. A vertical plane
             # or missing spatial position has no known local axial intersection.
-            candidate=(_finite_calc(lambda:fd-(normal[0]/normal[2])*position[0]-(normal[1]/normal[2])*position[1])
+            candidate=(_finite_calc(lambda:fd-(normal[0]/normal[2])*position[0]-(normal[1]/normal[2])*position[1],rounded=False)
                        if normal and position and fd is not None and normal[2]!=0 else None)
             fd=candidate if candidate is not None and candidate>0 else None
         curvature=opt.get('focus_curvature_per_m');sag=None
@@ -555,7 +565,7 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect, illumina
         if region_physical and od is not None and fd is not None and 'f_number' in opt:
             # |c| = f²/N * |D-S| / (D*(S-f)); all distances in mm.
             if od>focal/1000 and fd>focal/1000:
-                blur=_finite_calc(lambda:(focal/opt['f_number'])*((focal/1000)/(fd-focal/1000))*abs(1-fd/od))
+                blur=_finite_calc(lambda:(focal/opt['f_number'])*((focal/1000)/(fd-focal/1000))*abs(1-fd/od),rounded=False)
         focus[rid]={**deepcopy(local),'plane_index':local.get('plane_index',idx),'distance_m':od,'focus_distance_m':fd,'defocus_mm':blur,
                     'within_circle_target':blur<=opt['circle_mm'] if blur is not None and 'circle_mm' in opt else None,
                     'scope':'thin_lens_approximation_not_pixel_blur'}
@@ -577,7 +587,7 @@ def resolve_precision(facts, decisions, coords, palette, links, aspect, illumina
                         'target_oklab_chroma':p.get('target_oklab_chroma'),
                         'scope':'authored_srgb_reference_distances_not_measured_perception'}
         surf=coords[rid]['surface'];period=surf.get('texture_period_mm')
-        projected=_finite_calc(lambda:period*magnification) if period is not None and magnification is not None else None
+        projected=_finite_calc(lambda:period*magnification,rounded=False) if period is not None and magnification is not None else None
         texture[rid]={**deepcopy(surf),'projected_period_mm':projected,
                       **surface_measurements(surf,s.get('position_m'),projection,magnification),
                       'scope':'frontoparallel_period_approximation_not_render_detail'}

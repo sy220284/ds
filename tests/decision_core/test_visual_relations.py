@@ -240,14 +240,14 @@ class VisualRelations(unittest.TestCase):
     def test_reserved_space_and_light_quality_are_checked_without_overrestriction(self):
         req={'techniques':['negative-space'],'aspect_ratio':'1:1','constraints':{'visible_height':1,'anchor':[.5,.5]},
              'relations':{'regions':[{'id':'P','role':'primary','shape_ratio':1}]}}
-        r=design(req);self.assertEqual(r['status'],'valid')
+        r=design(req);self.assertEqual(r['status'],'conditional')
         self.assertIn('NEGATIVE_SPACE_CONFLICT',{x['code'] for x in r['options'][0]['validation']['issues']})
         req=full_brief();req['constraints']={'negative_space':'right'}
         r=design(req);self.assertEqual(r['status'],'valid')
         self.assertIn('NEGATIVE_SPACE_DIRECTION_NOTE',{x['code'] for x in r['options'][0]['validation']['issues']})
         req=full_brief();req['techniques'][6]='hard-shadow'
         req['relations']['lights'][0].update(quality='diffuse')
-        r=design(req);self.assertEqual(r['status'],'valid')
+        r=design(req);self.assertEqual(r['status'],'conditional')
         self.assertEqual(r['options'][0]['decisions']['lighting']['quality'],'diffuse')
         self.assertTrue(any(x['severity']=='warning' for x in r['options'][0]['validation']['issues']))
 
@@ -335,7 +335,7 @@ class VisualRelations(unittest.TestCase):
 
     def test_canvas_shape_matrix_has_no_cropping_or_false_recommendation(self):
         from itertools import product
-        passed=refused=0
+        passed=conditional=refused=0
         for aspect,shape,framing,anchor in product(('9:16','4:5','1:1','3:2','16:9','21:9'),
                 (.15,.4,.8,1.3,2.8,5),('close','medium','full','environment','wide'),
                 (None,[.5,.5],[.75,.5],[.2,.8],[0,0])):
@@ -344,18 +344,22 @@ class VisualRelations(unittest.TestCase):
             if anchor is not None:req['constraints']={'anchor':anchor}
             r=design(req)
             self.assertNotIn('recommended_option',r)
-            if r['status']=='valid':
+            if r['status'] in ('valid','conditional'):
                 p=r['options'][0];b=p['relations']['geometry']['primary_box']
-                self.assertEqual(validate(p)['status'],'valid')
+                expected='valid' if anchor is None else 'conditional'
+                self.assertEqual(r['status'],expected)
+                self.assertEqual(validate(p)['status'],expected)
+                if anchor is not None:self.assertEqual(p['relations']['geometry']['anchor'],anchor)
                 self.assertGreaterEqual(b[0],0);self.assertGreaterEqual(b[1],0)
                 self.assertLessEqual(b[0]+b[2],1+1e-8);self.assertLessEqual(b[1]+b[3],1+1e-8)
                 self.assertAlmostEqual(p['relations']['geometry']['visible_shape_ratio'],shape,places=6)
-                passed+=1
+                if expected=='valid':passed+=1
+                else:conditional+=1
             else:
                 self.assertEqual(r['status'],'invalid')
                 self.assertEqual(anchor,[0,0])
                 refused+=1
-        self.assertEqual((passed,refused),(720,180))
+        self.assertEqual((passed,conditional,refused),(180,540,180))
 
     def test_malformed_relationship_cross_product_never_exits_via_traceback(self):
         from itertools import product

@@ -24,6 +24,20 @@ def active_color_has_hue(color):
     return 'hex' in color and color.get('area')!=0 and _hue_fraction(rgb8(color['hex'])) is not None
 
 
+def color_target_active(palette,rid):
+    """Declared final color with no explicit zero area; never a pixel measure."""
+    return rid in palette and palette[rid].get('area')!=0
+
+
+def palette_groups(regions,palette,ids):
+    """Known active target colors grouped by their own area ownership domain."""
+    groups={}
+    for rid in sorted(ids):
+        if color_target_active(palette,rid):
+            groups.setdefault(regions[rid].get('parent'),{})[rid]=palette[rid]
+    return groups
+
+
 def linear_channel(value):
     return value/12.92 if value<=.04045 else ((value+.055)/1.055)**2.4
 
@@ -38,8 +52,9 @@ def luminance(values):
 
 def linear_rgb_intervals(hex_color):
     """Continuous linear-light intervals represented by each 8-bit channel."""
-    half=.5/255
-    return [(linear_channel(max(0,v-half)),linear_channel(min(1,v+half))) for v in rgb(hex_color)]
+    # Integer half-code boundaries give adjacent channels the identical
+    # float endpoint, avoiding fictitious positive gaps from v ± .5/255.
+    return [(linear_channel(max(0,2*v-1)/510),linear_channel(min(510,2*v+1)/510)) for v in rgb8(hex_color)]
 
 
 def luminance_interval(hex_color):
@@ -91,6 +106,21 @@ def oklab(hex_color):
     return (.2104542553*l+.793617785*m-.0040720468*s,
             1.9779984951*l-2.428592205*m+.4505937099*s,
             .0259040371*l+.7827717662*m-.808675766*s)
+
+
+def oklab_variation_squared(a,b):
+    """Decompose squared OKLab difference into lightness/chroma vs hue.
+
+    The hue term uses the distance between unit chromatic directions,
+    multiplied by both chromas. Neutral targets have no hue direction.
+    No arbitrary perceived-difference threshold is used.
+    """
+    l1,a1,b1=oklab(a);l2,a2,b2=oklab(b)
+    c1=math.hypot(a1,b1) if _hue_fraction(rgb8(a)) is not None else 0.
+    c2=math.hypot(a2,b2) if _hue_fraction(rgb8(b)) is not None else 0.
+    tonal=(l1-l2)**2+(c1-c2)**2
+    hue=c1*c2*((a1/c1-a2/c2)**2+(b1/c1-b2/c2)**2) if c1 and c2 else 0.
+    return tonal,hue
 
 
 def oklab_distance(a,b):

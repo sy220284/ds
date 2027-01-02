@@ -196,22 +196,22 @@ class AdvancedOpticsC(unittest.TestCase):
     def test_ideal_depth_limits_and_diffraction_are_separate_optical_quantities(self):
         rows=[region('P','primary',[0,0,2]),region('Q',position=[0,0,4])]
         req=request('deep-focus',rows,{'focal_mm':50,'focus_m':3,'f_number':2,'circle_mm':.025,'wavelength_nm':550})
-        p=self.result(req,'bound');f=p['focus']['P'];cam=p['camera']
+        p=self.result(req,'conditional');f=p['focus']['P'];cam=p['camera']
         self.assertAlmostEqual(cam['hyperfocal_m'],50.05)
         self.assertAlmostEqual(cam['diffraction_airy_diameter_mm'],.002684)
         self.assertEqual(f['defocus_side'],'near');self.assertEqual(p['focus']['Q']['defocus_side'],'far')
         self.assertGreater(f['depth_limits']['far_m']-3,3-f['depth_limits']['near_m'])
         req['relations']['optics']['focus_m']=50.05
-        f=self.result(req,'bound')['focus']['P'];self.assertTrue(f['depth_limits']['far_unbounded']);self.assertIsNone(f['depth_limits']['far_m'])
+        f=self.result(req,'conditional')['focus']['P'];self.assertTrue(f['depth_limits']['far_unbounded']);self.assertIsNone(f['depth_limits']['far_m'])
         req['relations']['optics'].pop('wavelength_nm')
-        self.assertNotIn('diffraction_airy_diameter_mm',self.result(req,'bound')['camera'])
+        self.assertNotIn('diffraction_airy_diameter_mm',self.result(req,'conditional')['camera'])
 
     def test_soft_focus_core_and_halo_remain_distinct_authored_optical_targets(self):
         rows=[region('P','primary',[0,0,3],focus='soft',focus_detail={'blur_core_halo_mm':[.01,.1],'edge_transition':.3})]
         req=request('selective-focus',rows,{'focal_mm':50,'focus_m':3,'f_number':2,'circle_mm':.02})
         f=self.result(req,'bound')['focus']['P'];self.assertTrue(f['core_within_circle_target']);self.assertTrue(f['distinct_halo'])
         req['relations']['regions'][0]['focus_detail']['blur_core_halo_mm']=[.1,.1]
-        f=self.result(req,'bound')['focus']['P'];self.assertFalse(f['core_within_circle_target']);self.assertFalse(f['distinct_halo'])
+        f=self.result(req,'conditional')['focus']['P'];self.assertFalse(f['core_within_circle_target']);self.assertFalse(f['distinct_halo'])
 
     def test_mirror_virtual_image_distance_is_not_surface_distance(self):
         rows=[region('P','primary',[0,0,5],surface={'normal':[0,0,1],'reflectance':'mirror'},focus_detail={'optical_distance_m':8}),
@@ -228,7 +228,7 @@ class AdvancedOpticsC(unittest.TestCase):
         req=request('deep-focus',rows,{'focal_mm':50,'f_number':2,'circle_mm':.025,'focus_planes_m':[2,4],'focus_composite':'stacked'})
         p=self.result(req,'bound');self.assertTrue(p['camera']['focus_stack_plan']['complete'])
         req['relations']['regions'][1]['focus_detail']['plane_index']=0
-        self.assertFalse(self.result(req,'bound')['camera']['focus_stack_plan']['complete'])
+        self.assertFalse(self.result(req,'conditional')['camera']['focus_stack_plan']['complete'])
 
     def test_sensor_reference_does_not_compare_author_frame_without_native_fit(self):
         req=request('radial-distortion',[region('P','primary',[.5,0,2],anchor=[.4,.5])],

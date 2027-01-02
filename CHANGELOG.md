@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 (mechanism quality and scoped parameter consolidation)
+
+- Refine the 207 existing selections following independent cross-domain positive and negative comparisons: preserve 117, deepen 70, replace 8 mechanisms and consolidate 12 parameter conveniences. Retain scoped soft targets; three broad finish shortcuts remain selectable while precise independent replacements are added. The catalog now distinguishes 195 mechanisms and 15 parameter entries (210 selectable IDs).
+- Use explicit author-supplied geometry, contrast, focus, lighting, color, materials, finish and exposure relationships to distinguish design intent from supported mechanisms; preserve artistic choices and author locks without inventing pixels or imposing aesthetic scores.
+- Fix the physical canvas proportions of the two composition skeletons, distinguish face-shadow patterns, refine focus and texture evidence, and add actual tone compression, flat-fill and pigment-bleed responsibilities.
+- Retain schema v3 from the original author brief, three core CLI commands and zero runtime dependencies; replay old derived reports from their original brief.
+
 ## 0.25.0 (advanced scoped visual mechanisms)
 
 - Expand the single catalog from 124 to 207 independently scoped techniques across the same ten axes: 4 hierarchy, 20 composition, 3 space, 8 camera, 3 focus, 8 lighting, 7 color, 7 texture, 16 finish and 7 motion additions.

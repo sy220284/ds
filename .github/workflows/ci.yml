@@ -68,6 +68,6 @@ jobs:
           assert coordinated['relations']['illumination']['D'][0]['direct'] is True
           assert json.load(open('coordinated-validation.json'))['status']==json.load(open('coordinated.json'))['status']
           precise=json.load(open('precise.json'))['options'][0]['relations']['precision']
-          assert len(precise)==10 and precise['focus']['P']['defocus_mm']==0
+          assert len(precise)==11 and 'layout' in precise and precise['focus']['P']['defocus_mm']==0
           assert json.load(open('precise-validation.json'))['status']==json.load(open('precise.json'))['status']
           PY

@@ -125,6 +125,37 @@ def _in_view(position,view):
     return result if all(number(x) for x in result) else None
 
 
+def _fisheye_domain(mapping,h,v,angle=0):
+    limit=max(h,v,angle)
+    return not (mapping=='orthographic' and limit>math.pi/2 or
+                mapping=='stereographic' and limit>=math.pi)
+
+
+def camera_goal_witness(identity,role,camera,optic):
+    """Convenience poses are expressions, not exact reference-value matches.
+
+    A sparse projection goal is legitimate; an explicit degenerate
+    mathematical parameterization cannot confirm the named projection.
+    """
+    if role=='camera_height':
+        allowed={'eye-level':{'eye-level'},'low-angle':{'low','ground'},
+                 'high-angle':{'high','overhead'},'overhead':{'high','overhead'}}
+        if identity in allowed:return camera.get('height') in allowed[identity]
+    if role=='camera_pitch' and identity=='overhead':
+        return math.remainder(camera['pitch_deg'],360)==-90
+    if role=='camera_yaw' and identity in {'oblique','side-view'}:
+        yaw=abs(math.remainder(camera['yaw_deg'],360))
+        return yaw==90 if identity=='side-view' else yaw not in (0,90,180)
+    if role=='camera_roll' and identity=='dutch':
+        return math.remainder(camera['roll_deg'],180)!=0
+    if identity=='oblique-projection':return optic.get('oblique_depth_scale')!=0
+    if identity=='fisheye':
+        span=optic.get('angular_span_deg')
+        mapping=optic.get('fisheye_mapping')
+        return span is None or mapping is None or _fisheye_domain(mapping,*(math.radians(s/2) for s in span))
+    return None
+
+
 def _angle_projection(model,opt,p):
     span=opt.get('angular_span_deg')
     if span is None:return None
@@ -144,8 +175,7 @@ def _angle_projection(model,opt,p):
         mapping=opt.get('fisheye_mapping')
         if mapping is None:return None
         radius=math.hypot(x,y);angle=math.atan2(radius,z)
-        if (mapping=='orthographic' and max(angle,h,v)>math.pi/2 or
-                mapping=='stereographic' and max(angle,h,v)>=math.pi):return None
+        if not _fisheye_domain(mapping,h,v,angle):return None
         g={'equidistant':lambda a:a,'equisolid':lambda a:2*math.sin(a/2),
            'stereographic':lambda a:2*math.tan(a/2),'orthographic':math.sin}[mapping]
         if radius==0:return (0,0) if z>0 else None
@@ -517,6 +547,12 @@ def resolve_camera_geometry(facts,decisions,coords,links,aspect):
     return result
 
 
+def valid_focal_intersection(facts,precision,rid):
+    fd=precision['focus'][rid]['focus_distance_m']
+    minimum=facts.optics['focal_mm']/1000 if precision['camera']['model']=='rectilinear_thin_lens_approximation' else 0
+    return fd is not None and fd>minimum
+
+
 def curved_distance(fd,position,curvature):
     if fd is None or position is None:return None,None
     sag=_finite(lambda:math.fsum(_product_ratio((c,x,x)) for c,x in zip(curvature,position[:2])))
@@ -586,7 +622,6 @@ def optical_witness(evidence,row,facts,graph):
     if evidence=='bokeh_structure':
         return any('bokeh' in f and ((f.get('defocus_mm') or 0)>0 or f.get('defocus_mm') is None and any(f.get('blur_axes_mm',[]))) for rid,f in focus.items() if rid in ids)
     if evidence=='curved_focus':
-        physical_focal=facts.optics['focal_mm']/1000 if cam['model']=='rectilinear_thin_lens_approximation' else 0
-        return any(rid in ids and f.get('focus_distance_m') is not None and f['focus_distance_m']>physical_focal and (f.get('curvature_offset_m') or 0)!=0 for rid,f in focus.items())
+        return any(rid in ids and valid_focal_intersection(facts,precision,rid) and (f.get('curvature_offset_m') or 0)!=0 for rid,f in focus.items())
     if evidence=='directional_focus':return any(rid in ids and 'blur_axes_mm' in f and f['blur_axes_mm'][0]!=f['blur_axes_mm'][1] and 'blur_angle_deg' in f for rid,f in focus.items())
     return False

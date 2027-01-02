@@ -1,16 +1,22 @@
 """Scoped color-design witnesses. All colors remain authored render targets."""
 from __future__ import annotations
 from itertools import combinations
+from fractions import Fraction
 import math
-from .color_math import hue_distance, linear_rgb, luminance, luminance_interval, oklab_distance, common_interpolation_interval
+from .color_math import (hue_distance, linear_rgb, linear_rgb_intervals, luminance, luminance_interval,
+                         oklab_distance, oklab_variation_squared, common_interpolation_interval,
+                         color_target_active, palette_groups)
 from .relation_scope import scope_slice, color_scope_regions
 from .finish_motion import micro_units
-from .visual_relations import color_target_active, _contains
+from .visual_relations import _contains
+from .perceptual_geometry import _domain, contour_shape
+from .decision_catalog import BY_ID
 
 HUE_RELATIONS={'analogous','complementary','split-complement','triadic','tetradic','tone-on-tone','warm-cool'}
+CHROMATIC_HUE_RELATIONS=HUE_RELATIONS-{'tone-on-tone'}
 COLOR_EVIDENCE_IDS=HUE_RELATIONS|{'muted-accent','simultaneous-contrast','equiluminant','color-gradation',
-        'optical-color-mixing','tonal-color-mapping','color-transparency','color-assimilation'}
-CHROMATIC_ROLES={'hue_relationship','temperature_contrast','equiluminant_contrast','optical_color_mix','tonal_color_mapping','accent_distribution'}
+        'optical-color-mixing','tonal-color-mapping','color-transparency','color-assimilation','value-bands','high-chroma','neutral'}
+CHROMATIC_ROLES={'temperature_contrast','equiluminant_contrast','optical_color_mix','tonal_color_mapping','accent_distribution'}
 
 
 def hue_carrier_count(identity):
@@ -32,11 +38,13 @@ def _hue_geometry(identity,hues):
     Sector midpoints distinguish nearby and opposed reference directions. The
     deviation from exact ideal angles is reported, never used to edit colors.
     """
-    spread,_,gaps=_circle_span(hues)
+    spread,start,gaps=_circle_span(hues)
     info={'arc_span_deg':round(spread,6),'cyclic_gaps_deg':[round(x,6) for x in gaps]}
-    if identity in {'analogous','tone-on-tone'}:
-        # A group nearer to the same direction than to an opposite one.
+    if identity=='analogous':
+        chain=sorted(hues,key=lambda h:(h-start)%360)
+        info.update(adjacent_hue_chain_deg=chain,adjacent_hue_gaps_deg=[round((b-a)%360,6) for a,b in zip(chain,chain[1:])])
         return spread<90,info
+    if identity=='tone-on-tone':return spread<90,info
     if identity in {'complementary','triadic'}:
         count=2 if identity=='complementary' else 3
         sector=360/count
@@ -71,25 +79,59 @@ def _hue_geometry(identity,hues):
         # Four distinct numerical hues all inside a semicircle do not
         # establish two opposing pairs, regardless of individual distances.
         return spread>180 and all(d>90 for d in spans),info
-    # Warm/cool is an explicit visual reference, not a physical temperature.
-    # The opposite hue axes are orange (30°) and blue (210°).
-    warm=[h for h in hues if hue_distance(h,30)<90]
-    cool=[h for h in hues if hue_distance(h,210)<90]
-    info.update(warm_reference_deg=30,cool_reference_deg=210,warm_hues_deg=warm,cool_hues_deg=cool)
-    return bool(warm and cool),info
 
 
-def _hue_evidence(identity,row,facts,graph,carriers):
+def _temperature_geometry(known):
+    """Stable warm/cool reference sides, not physical color temperature.
+
+    The existing 30/210° reference axes divide the HSV wheel at 120/300°,
+    precisely the R=B boundary in RGB. Quantized channel intervals must
+    lie on opposite sides, not merely touch it by a single code value.
+    """
+    warm=[];cool=[];transitional=[];strengths=[]
+    for rid,p in known.items():
+        r,_,b=linear_rgb_intervals(p['hex']);values=linear_rgb(p['hex'])
+        lo,hi=r[0]-b[1],r[1]-b[0]
+        strength=values[0]-values[2]
+        strengths.append({'region':rid,'linear_red_minus_blue':strength,'quantized_interval':[lo,hi]})
+        (warm if lo>0 else cool if hi<0 else transitional).append(rid)
+    projected=[v['linear_red_minus_blue'] for v in strengths]
+    spread,_,gaps=_circle_span(v['target_hue_deg'] for v in known.values())
+    return bool(warm and cool),{'arc_span_deg':round(spread,6),'cyclic_gaps_deg':[round(x,6) for x in gaps],
+                                'warm_reference_deg':30,'cool_reference_deg':210,
+                                'warm_hues_deg':sorted({known[r]['target_hue_deg'] for r in warm}),
+                                'cool_hues_deg':sorted({known[r]['target_hue_deg'] for r in cool}),
+                                'warm_regions':warm,'cool_regions':cool,'transitional_regions':transitional,
+                                'reference_strengths':strengths,'reference_strength_span':max(projected)-min(projected)}
+
+
+def _family_variation(known):
+    colors=sorted({v['hex'].upper() for v in known.values()})
+    pairs=[oklab_variation_squared(a,b) for a,b in combinations(colors,2)]
+    return {'distinct_tonal_targets':len(colors),'comparison_pairs':len(pairs),
+            'tonal_variation_squared':sum(t for t,_ in pairs),'hue_variation_squared':sum(h for _,h in pairs)}
+
+
+def _hue_evidence(identity,row,facts,graph,carriers,color_plan):
     kind=row['scope']['kind'];members=set(row['scope']['ids']) if kind=='regions' else set(facts.regions)
     tonal,hue=carriers
     effective=members&(tonal if identity=='tone-on-tone' else hue)
-    palette=graph['palette'];known={rid:palette[rid] for rid in sorted(effective) if rid in palette}
+    palette=graph['palette']
+    if identity=='tone-on-tone' and kind=='frame' and color_plan.get('mode')=='achromatic':
+        # A legally authored local color exception is a different visual
+        # responsibility from the gray tonal base, not a global hue sample.
+        exceptions={rid for local in color_plan['local_targets'] if local['targets'].get('mode')=='color'
+                    for rid in color_scope_regions(facts,local['scope'],local['role'])
+                    if rid in palette and palette[rid]['target_hue_deg'] is not None}
+        effective-=exceptions
+    known={rid:palette[rid] for rid in sorted(effective) if rid in palette}
     hues=sorted({v['target_hue_deg'] for v in known.values()}-{None});unknown=sorted(effective-known.keys())
     needed=hue_carrier_count(identity)
     complete=(len(known)>=needed if identity=='tone-on-tone' else len(hues)>=needed)
     info={'active_regions':sorted(effective),'known_regions':list(known),'unknown_regions':unknown,'hues_deg':hues}
     if complete:
-        confirmed,detail=_hue_geometry(identity,hues)
+        confirmed,detail=(_temperature_geometry(known) if identity=='warm-cool' else _hue_geometry(identity,hues))
+        if identity in {'analogous','tone-on-tone'}:detail.update(_family_variation(known))
         if identity=='tone-on-tone':
             coords=graph['regions'];pairs=[]
             for a,b in combinations(known,2):
@@ -98,12 +140,17 @@ def _hue_evidence(identity,row,facts,graph,carriers):
                         and ca['anchor']!=cb['anchor'] and ca['anchor'] is not None and cb['anchor'] is not None):
                     pairs.append([a,b])
             detail['color_recurrence_pairs']=pairs
-            detail['distinct_tonal_targets']=len({v['hex'].casefold() for v in known.values()})
-            confirmed=confirmed and detail['distinct_tonal_targets']>=2
+            # Variation is mainly lightness/chroma, not merely a nearby
+            # hue geometry shared with analogous. Relative components do
+            # not impose a minimum artistic contrast or perceptual score.
+            tonal=detail['tonal_variation_squared'];hue=detail['hue_variation_squared']
+            confirmed=confirmed and tonal>0 and tonal>=hue
         if kind=='regions' and unknown:
             # The selected group is explicit. Its known subset may be
             # coherent, but cannot settle unknown selected member colors.
             return {**info,**detail,'geometry_status':'unconfirmed','confirmed':False}
+        if identity in {'analogous','tone-on-tone','warm-cool'} and kind=='frame' and unknown and confirmed:
+            return {**info,**detail,'geometry_status':'intent_only','known_geometry_status':'supported','confirmed':True}
         return {**info,**detail,'geometry_status':'supported' if confirmed else 'deviation','confirmed':confirmed}
     # Keep a sparse frame's explicit palette intention, not an assertion that
     # there are measured hue relations. A specific local group must be known.
@@ -206,13 +253,30 @@ def _transparency(indexed,palette):
     return {'overlaps':overlaps,'confirmed':any(o['intermediate_color_supported'] for o in overlaps)}
 
 
+def _mix_domains_compatible(a,b,facts,aspect):
+    # An explicit color-mix relation supplies the positive juxtaposition
+    # intent. Reject only a spatially impossible common micro-domain at the
+    # author's declared mark scale, not unknown domains or full coverage.
+    domains=[_domain(u['region'],facts,closed=True) for u in (a,b)]
+    if all(domains):
+        periods=[Fraction(str(u['mark']['period'])) for u in (a,b)]
+        for axis,scale in ((0,1),(1,Fraction(str(aspect)))):
+            spans=[(min(p[axis] for p in domain),max(p[axis] for p in domain)) for domain in domains]
+            separation=max(lo for lo,hi in spans)-min(hi for lo,hi in spans)
+            if separation<0:continue
+            if separation/scale>max(periods) or all((hi-lo)/scale>period for (lo,hi),period in zip(spans,periods)):
+                return False
+    return True
+
+
 def _optical_mix(facts,graph,row,indexed,palette):
     units={u['region']:u for u in micro_units(facts,graph,row,kinds=('dot','line','grid'))
            if u['region'] in palette and u['color'].get('area',0)>0}
     peers={rid:set() for rid in units}
     for _,e in _edges(indexed,palette,{'color-mix'}):
         a,b=e['from'],e['to']
-        if a in units and b in units and units[a]['parent']==units[b]['parent']:
+        if (a in units and b in units and units[a]['parent']==units[b]['parent'] and
+                _mix_domains_compatible(units[a],units[b],facts,graph['geometry']['canvas_aspect'])):
             peers[a].add(b);peers[b].add(a)
     groups=[];unseen=set(peers)
     while unseen:
@@ -264,7 +328,64 @@ def _accent(facts,palette,ids):
     return {'comparisons':comparisons,'confirmed':any(c['small_higher_chroma_accent'] for c in comparisons)}
 
 
-def color_evidence(facts,graph,selections,carriers):
+def _value_bands(facts,row,ids,palette):
+    groups=[]
+    unknown=sorted(r for r in ids if facts.regions[r].get('color',{}).get('area')!=0 and r not in palette)
+    for parent,members in palette_groups(facts.regions,palette,ids).items():
+        samples=[];domains={}
+        for rid,c in members.items():
+            domain=_domain(rid,facts,closed=True)
+            if domain:domains[rid]=contour_shape(domain,normalize=False)
+            samples.append((luminance_interval(c['hex']),rid,c.get('area')))
+        bands=[];domain_bands={}
+        for (lo,hi),rid,area in sorted(samples,key=lambda x:(x[0],x[1])):
+            if not bands or lo>bands[-1]['relative_y_interval'][1]:
+                bands.append({'relative_y_interval':[lo,hi],'regions':[],'areas':[],'spatial_support':{}})
+            band=bands[-1];band['relative_y_interval'][1]=max(hi,band['relative_y_interval'][1])
+            band['regions'].append(rid);band['areas'].append(area)
+            if rid in domains:domain_bands.setdefault(domains[rid],set()).add(len(bands)-1)
+        for band in bands:
+            areas=band.pop('areas')
+            band['authored_area']=sum(areas) if all(a is not None for a in areas) else None
+            for rid,area in zip(band['regions'],areas):
+                # Positive area is an independent author target. A known
+                # domain alone supports only one band; identical geometry
+                # across distinct levels does not specify visible regions.
+                if area is not None and area>0:band['spatial_support'][rid]='author_color_area'
+                elif rid in domains and len(domain_bands[domains[rid]])==1:
+                    band['spatial_support'][rid]='author_closed_domain'
+        supported=sum(bool(b['spatial_support']) for b in bands)
+        groups.append({'parent':parent,'bands':bands,'supported_band_count':supported})
+    complete=row['scope']['kind']!='regions' or not unknown
+    return {'groups':groups,'unknown_regions':unknown,'confirmed':complete and any(g['supported_band_count']>=2 for g in groups)}
+
+
+def _parameter_chroma(identity,row,palette,color_plan):
+    """Read back an explicit saturation preference, not an independent effect.
+
+    A known target on the opposite existing preset's side is contrary
+    evidence. A mixed or unknown frame does not pretend to be a measured
+    global saturation. An explicit frame saturation on the opposite side
+    is itself contrary evidence; the lock remains untouched.
+    """
+    requested=BY_ID[identity].uses[0].targets['saturation']
+    other=BY_ID['neutral' if identity=='high-chroma' else 'high-chroma'].uses[0].targets['saturation']
+    midpoint=(requested+other)/2
+    def is_opposed(value):return value<midpoint if requested>other else value>midpoint
+    effective=(color_plan.get('saturation',requested) if row['scope']['kind']=='frame' else
+               next((r['targets']['saturation'] for r in color_plan['local_targets']
+                     if r['role']=='color_chroma' and r['scope']==row['scope']),requested))
+    values={rid:c['target_saturation'] for rid,c in palette.items()}
+    opposed=[rid for rid,v in values.items() if is_opposed(v)]
+    excluded=is_opposed(effective) or (bool(values) and len(opposed)==len(values))
+    status='deviation' if excluded else 'mixed_intent' if opposed else 'supported_reference' if values else 'intent_only'
+    return {'requested_saturation':requested,
+            'effective_saturation':effective,
+            'comparison_reference_saturation':other,'known_target_saturations':values,
+            'opposed_regions':opposed,'geometry_status':status,'evidence_kind':'parameter_preference','confirmed':not excluded}
+
+
+def color_evidence(facts,graph,selections,carriers,color_plan):
     rows=[]
     for row in selections:
         identity=row['id']
@@ -272,7 +393,7 @@ def color_evidence(facts,graph,selections,carriers):
         _,indexed,_=scope_slice(facts,row,graph['links'])
         ids=color_scope_regions(facts,row['scope'],row['roles'][0])
         palette=_active_palette(graph,ids)
-        if identity in HUE_RELATIONS:result=_hue_evidence(identity,row,facts,graph,carriers)
+        if identity in HUE_RELATIONS:result=_hue_evidence(identity,row,facts,graph,carriers,color_plan)
         elif identity=='equiluminant':result=_equiluminant(indexed,palette)
         elif identity=='color-gradation':result=_gradient(facts,graph,indexed,palette)
         elif identity=='simultaneous-contrast':result=_induction(indexed,palette)
@@ -280,6 +401,8 @@ def color_evidence(facts,graph,selections,carriers):
         elif identity=='color-transparency':result=_transparency(indexed,palette)
         elif identity=='optical-color-mixing':result=_optical_mix(facts,graph,row,indexed,palette)
         elif identity=='color-assimilation':result=_assimilation(facts,graph,row,indexed,palette)
+        elif identity=='value-bands':result=_value_bands(facts,row,ids,palette)
+        elif identity in {'high-chroma','neutral'}:result=_parameter_chroma(identity,row,palette,color_plan)
         else:result=_accent(facts,palette,ids)
         rows.append({'id':identity,'scope':row['scope'],**result,'scope_note':'authored_spatial_color_relationship_not_perceived_color'})
     return rows

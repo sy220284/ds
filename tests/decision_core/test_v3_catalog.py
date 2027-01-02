@@ -6,7 +6,7 @@ from ds.decision_catalog import AXES, BY_ID, FEATURES, Use, catalog, uses_for
 
 class TechniqueResponsibilities(unittest.TestCase):
     def test_complete_registry_is_typed_and_discoverable(self):
-        self.assertEqual(len(BY_ID), 207)
+        self.assertEqual(len(BY_ID), 210)
         self.assertEqual({t.axis for t in BY_ID.values()}, set(AXES))
         rows = {r['id']: r for r in catalog()}
         self.assertEqual(set(rows), set(BY_ID))
