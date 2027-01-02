@@ -2,7 +2,7 @@
 import copy
 import unittest
 from ds.decision_catalog import TECHNIQUES, FEATURES, AXES
-from ds.decision_engine import design, validate, OBJECTIVES, FRAMINGS
+from ds.decision_engine import design, validate, FRAMINGS
 
 
 class CatalogMatrix(unittest.TestCase):
@@ -30,7 +30,9 @@ class CatalogMatrix(unittest.TestCase):
 
     def test_objective_frame_aspect_cross_product(self):
         cases=0
-        for goal in OBJECTIVES:
+        # Known historical labels remain accepted as plain author text.
+        goals=('balanced','subject-led','environment-led','intimate','dynamic','graphic','quiet','dramatic','monumental')
+        for goal in goals:
             for framing in FRAMINGS:
                 for aspect in ('9:16','4:5','1:1','3:2','16:9','7:3'):
                     with self.subTest(goal=goal,framing=framing,aspect=aspect):
@@ -43,7 +45,7 @@ class CatalogMatrix(unittest.TestCase):
                             self.assertEqual(option['decisions']['composition']['framing'],framing)
                             self.assertEqual(validate(option)['status'],'valid')
                             cases+=1
-        self.assertEqual(cases,len(OBJECTIVES)*len(FRAMINGS)*6)
+        self.assertEqual(cases,len(goals)*len(FRAMINGS)*6)
 
     def test_normalized_geometry_and_scale_preserve_specific_author_control(self):
         boxes=([.01,.01,.28,.98],[.60,.15,.3,.7],[.20,.08,.3,.84],[0,0,1,1])

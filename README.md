@@ -17,6 +17,8 @@ ds design examples/visual-relations.json > coordinated.json
 ds validate coordinated.json
 ```
 
+上面的完整关系示例明确将材质对比绑定至 P、F 两区，设计和复验均为 `valid`。设计合法但仍缺少所选机制的证据时是 `conditional`，不是已落实；两者退出码都是 0。调用方应读取顶层 `status`；若是 `conditional`，看 `options[0].technique_receipts` 的具体技法与原因。例如 `{"techniques":["s-curve"]}` 未声明曲线路径，不会被当成已完成 S 形动线。
+
 手动选择可以很简单：
 
 ```json

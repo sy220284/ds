@@ -10,7 +10,7 @@
     "layered-focus",
     "rim-light",
     "warm-cool",
-    "material-contrast",
+    {"id": "material-contrast", "scope": {"regions": ["P", "F"]}},
     "cinematic",
     "static"
   ],

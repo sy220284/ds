@@ -89,6 +89,23 @@ class AuditEvidence(unittest.TestCase):
         self.assertGreater(result['separations'][0]['measured_delta_e76'],170)
         self.assertEqual(result['image_quality'],'not_inspected')
 
+    def test_sparse_color_targets_remain_separate_from_observed_pixel_color(self):
+        d,im,a=self.fixture()
+        brief=json.loads(d.read_text())['options'][0]['author_brief']
+        primary,back=brief['relations']['regions']
+        primary['color']={'intrinsic_hex':'#009900'}
+        back['color']={'hex':'#0000FF'}
+        report=design(brief)
+        # An actual observed color is usable even if design separation is
+        # conditional: no final target was supplied for P.
+        self.assertEqual(report['status'],'conditional')
+        d.write_text(json.dumps(report))
+        result=observe_image.decision_evidence(d,im,a)
+        self.assertNotIn('target_delta_e76',result['regions']['P']['color'])
+        self.assertEqual(result['regions']['B']['color']['target_delta_e76'],0)
+        self.assertIsNone(result['separations'][0]['target_luminance_difference'])
+        self.assertGreater(result['separations'][0]['measured_delta_e76'],170)
+
     def test_bad_decision_or_unknown_region_rejected(self):
         d,im,a=self.fixture()
         raw=json.loads(d.read_text());raw['options'][0]['decisions']['composition']['anchor']=[0,0];d.write_text(json.dumps(raw))
