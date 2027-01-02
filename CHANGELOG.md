@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 (explicit geometry and external pixel evidence)
+
+- Measure only known frame, balance and repetition geometry without altering authored inputs, selecting techniques or assigning quality scores.
+- Extend the independent pilot tools with aligned binary-mask visibility/outline measurements and sRGB D65 Lab/local luminance evidence from supplied images. Pillow stays outside the DS runtime.
+- Retain three core commands, ten design axes, author locks and strict result recomputation. Regenerate historical reports from their original briefs for new derived measurements.
+
 ## 0.18.0 (explicit joint diagnostics)
 
 - Extend existing nonblocking focus, attention and path advisories only when authored comparable data supports them. Distinguish fine texture scale from the selected optical blur threshold.

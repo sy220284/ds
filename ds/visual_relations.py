@@ -518,6 +518,11 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
                         'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
         if l['vector'] is None:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
     precision=resolve_precision(relations,decisions,coords,palette,links,a)
+    for i,row in enumerate(precision['composition']):
+        if (row['kind']=='frames' and 'frame-within' in selected
+                and row.get('geometry',{}).get('target_box_coverage')==0):
+            add('FRAME_RELATION_GEOMETRY_NOTE',f'links.{i}',
+                f"框景 {row['from']} → {row['to']} 的已知矩形范围没有交集；核对是否为预期的间接框景，保留作者意图。",'warning')
     pc=precision['camera'];eq=pc.get('diagonal_equivalent_mm');actual=pc.get('equivalent_view_angle_mm')
     if eq is not None and eq>0 and actual is not None and not math.isclose(eq,actual,rel_tol=.01):
         if 'focal_mm' in author_constraints:add('OPTICAL_VIEW_ANGLE_NOTE','optics','实际感光面和物理焦距推得的对角等效值与明示视角意图不同；保留作者约束。','warning')

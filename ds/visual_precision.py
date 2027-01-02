@@ -9,6 +9,7 @@ import math
 import colorsys
 import re
 from .design_geometry import number, vector, issue
+from .relation_geometry import measure_links
 
 CHANNELS=('area','luminance','contrast','color','sharpness','motion')
 UNIT='unit'; POS='positive'; FIN='finite'; HEX='hex'
@@ -300,13 +301,15 @@ def resolve_precision(relations, decisions, coords, palette, links, aspect):
                      'relative_blur_vector':_blur(path,mot.get('interval_s'),exp.get('duration_s'),exp.get('camera_path'),exp.get('interval_s')),
                      'scope':'projected_path_approximation_not_rendered_motion'}
     composition=[]
-    for l in links:
+    geometry=measure_links(regions,coords,links,aspect)
+    for i,l in enumerate(links):
         f,t=l['from'],l['to']
         composition.append({'from':f,'to':t,'kind':l['kind'],'shape':l.get('shape'),
                             'coverage':l.get('coverage'),'negative_shape':l.get('negative_shape'),'weight':l.get('weight'),
                             **_path_metrics(None if l.get('shape')=='loop' and len(l.get('points',[]))==2 and l['points'][0]==l['points'][1] else l.get('points'),aspect),
                             'target_rgb_difference':_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None,
                             'target_hue_separation_deg':_hue_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None})
+        if geometry[i]:composition[-1]['geometry']=geometry[i]
     lighting={}
     for l in relations.get('lights',[]):
         rows=[]
