@@ -8,7 +8,7 @@ from __future__ import annotations
 from copy import deepcopy
 import math
 from typing import Any
-from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP
+from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP, LIGHTING_SUPPORT
 from .aesthetic_templates import templates
 from .design_geometry import (guides, light_vector,
                               issue, number, vector, ratio, horizontal_bearing, equal, box_violation)
@@ -114,7 +114,7 @@ def brief_errors(brief: Any) -> list[dict]:
         for i in techniques:
             if i not in BY_ID:issues.append(issue('UNKNOWN_TECHNIQUE','techniques',f'未知审美技法：{i}。'))
         for axis,ids in technique_selection([i for i in techniques if i in BY_ID]).items():
-            if axis!='composition' and len(ids)>1:
+            if axis!='composition' and len([i for i in ids if not (axis=='lighting' and i in LIGHTING_SUPPORT)])>1:
                 issues.append(issue('COMPETING_DECISIONS','techniques',f'同一维度存在竞争主决策：{"、".join(ids)}。'))
             if axis=='composition':
                 groups={}
@@ -166,7 +166,8 @@ def _option(brief:dict, author:dict) -> dict:
     selected=technique_selection(brief.get('techniques',[]));ids={}
     frame=brief.get('framing','full')
     for axis,identity in zip(AXES,MANUAL_BASE):
-        if axis in selected:ids[axis]=selected[axis][0]
+        if axis in selected:
+            ids[axis]=next((i for i in selected[axis] if axis!='lighting' or i not in LIGHTING_SUPPORT),selected[axis][0])
         else:ids[axis]=_automatic(axis,identity,c,a)
     aspect=brief.get('aspect_ratio','9:16')
     support_ids=selected.get('composition',[])[1:]
@@ -215,6 +216,11 @@ def _option(brief:dict, author:dict) -> dict:
     light=_with_effect(ids['lighting']);light['receiver']='现有主体可见受光面';light['front_detail_required']=c.get('front_detail_required',False);light['shadow_relation']='阴影方向及软硬与主光、实际结构和相对位置一致。'
     for k in ('key_azimuth_deg','key_elevation_deg','quality','fill','contrast_ev'):
         if k in c:light[k]=c[k]
+    light_supports=[BY_ID[i] for i in selected.get('lighting',[]) if i!=ids['lighting'] and i in LIGHTING_SUPPORT]
+    if light_supports:
+        light['supports']=[{'technique':t.id,'label':t.label,'effect':t.effect,'responsibility':LIGHTING_SUPPORT[t.id]} for t in light_supports]
+        # A supporting effect does not overwrite the key pattern or infer
+        # global fill from a local reflector/flag without an author constraint.
     light['key_vector']=light_vector(light['key_azimuth_deg'],light['key_elevation_deg'])
     color=_with_effect(ids['color']);color['mode']=c.get('color_mode',color['mode']);color['relationship']=c.get('color_relationship',color['relationship'])
     for k in ('temperature','saturation'):
@@ -261,6 +267,15 @@ def _semantic_issues(plan):
         for prop in concept_keys:
             if prop in technique.defaults and row[prop]!=technique.defaults[prop] and axis in selected:
                 add('TECHNIQUE_CONFLICT',axis+'.'+prop,'明确技法的视觉机制与明确参数互斥。')
+    for support in light.get('supports',[]):
+        for carrier in BY_ID[support['technique']].requires:
+            if avail.get(carrier) is False:add('MISSING_VISUAL_CARRIER','lighting.supports',f'作者明确无此视觉载体：{carrier}。')
+            elif carrier not in avail:add('VISUAL_CARRIER_UNCONFIRMED','lighting.supports',f'需确认已有视觉载体：{carrier}。','conditional')
+    # Mixed additive/subtractive fills require local interpretation, not a
+    # fabricated global source or rejection of independent light scopes.
+    fills={light['technique'],*(x['technique'] for x in light.get('supports',[]))}
+    if {'bounce','negative-fill'}<=fills:
+        add('LOCAL_FILL_ROLE_NOTE','lighting','反射补光与负补光可作用于不同局部；保留主光并核对各自作用区域。','warning')
     composition_ids=[comp['technique'],*[r['technique'] for r in comp['supports']]]
     groups={};bound={l['technique'] for l in plan.get('author_relations',{}).get('links',[]) if 'technique' in l}
     for i,identity in enumerate(composition_ids):

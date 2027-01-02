@@ -36,7 +36,10 @@ def _bad_constant(value):
 
 
 def parse_json(text):
-    return json.loads(text,object_pairs_hook=_duplicate_free,parse_constant=_bad_constant)
+    try:
+        return json.loads(text,object_pairs_hook=_duplicate_free,parse_constant=_bad_constant)
+    except RecursionError as exc:
+        raise ValueError('JSON 嵌套过深，无法解析。') from exc
 
 
 def load(path):

@@ -8,6 +8,8 @@ from .decision_catalog import BY_ID, COMPOSITION_EVIDENCE
 
 
 def _turns(points):
+    # Repeated waypoints carry no geometric turn; keep original path elsewhere.
+    points=[p for i,p in enumerate(points) if i==0 or p!=points[i-1]]
     for a,b,c in zip(points,points[1:],points[2:]):
         x,y=b[0]-a[0],b[1]-a[1];u,v=c[0]-b[0],c[1]-b[1]
         cross=x*v-y*u;scale=math.hypot(x,y)*math.hypot(u,v)

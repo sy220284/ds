@@ -12,7 +12,7 @@ import math
 from .decision_catalog import BY_ID
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
 
-from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision)
+from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, space_evidence)
 
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
@@ -143,14 +143,16 @@ def inspect(value,author_constraints):
             add('UNKNOWN_REGION',path,'须引用已声明视觉区域。');return False
         return True
     for rid,r in regions.items():
-        if 'parent' not in r:continue
-        parent=r['parent']
-        if not ref(parent,f'regions.{rid}.parent'):continue
-        seen={rid}
-        while _id(parent) and parent in regions:
-            if parent in seen:
-                add('REGION_PARENT_CYCLE',f'regions.{rid}.parent','区域归属不能自循环。');break
-            seen.add(parent);parent=regions[parent].get('parent')
+        if 'parent' in r:ref(r['parent'],f'regions.{rid}.parent')
+    # Each ownership chain is visited once, including malformed cycles.
+    settled=set()
+    for rid in regions:
+        path=set();node=rid
+        while _id(node) and node in regions and node not in settled:
+            if node in path:
+                add('REGION_PARENT_CYCLE',f'regions.{node}.parent','区域归属不能自循环。');break
+            path.add(node);node=regions[node].get('parent')
+        settled.update(path)
     links=rows('links')
     for i,l in enumerate(links):
         p=f'links.{i}'
@@ -185,7 +187,7 @@ def inspect(value,author_constraints):
         elif l['role']=='key':key_count+=1
         if ('azimuth_deg' in l)!=('elevation_deg' in l):add('INCOMPLETE_LIGHT_DIRECTION',p,'方向明确时同时给出两个独立角度。')
         for k in ('azimuth_deg','elevation_deg','strength'):
-            if k in l and (not number(l[k]) or (k=='strength' and l[k]<=0)):add('INVALID_LIGHT_PARAMETER',p+'.'+k,'须为有限角度或正相对强度。')
+            if k in l and (not number(l[k]) or (k=='strength' and l[k]<0)):add('INVALID_LIGHT_PARAMETER',p+'.'+k,'须为有限角度或非负相对强度。')
         if 'quality' in l and not _choice(l['quality'],QUALITIES):add('INVALID_LIGHT_PARAMETER',p+'.quality','请选择光质。')
         if 'temperature' in l and not _choice(l['temperature'],TEMPERATURES):add('INVALID_LIGHT_PARAMETER',p+'.temperature','请选择光源冷暖。')
         if 'color_hex' in l and (not isinstance(l['color_hex'],str) or not HEX.fullmatch(l['color_hex'])):
@@ -294,29 +296,48 @@ def _ancestor_chain(regions,rid):
     return chain
 
 
-def _region_layer(regions,rid,chain):
-    return next((regions[k]['layer'] for k in (rid,*chain) if 'layer' in regions[k]),None)
+def _optical_distance(region):
+    optical=region.get('focus_detail',{}).get('optical_distance_m')
+    space=region.get('space',{})
+    return optical if optical is not None else space.get('distance_m',space.get('position_m',[None]*3)[2])
+
+
+def _independent_depth(child,parent):
+    cf,pf=child.get('focus_detail',{}),parent.get('focus_detail',{})
+    if 'plane_index' in cf and cf['plane_index']!=pf.get('plane_index'):return True
+    cd,pd=_optical_distance(child),_optical_distance(parent)
+    return cd is not None and (pd is None or not equal(cd,pd))
+
+
+def _region_index(regions):
+    """Parent-first traversal and subtree intervals for a validated forest."""
+    children={}
+    for rid,r in regions.items():children.setdefault(r.get('parent'),[]).append(rid)
+    order=[];start={};end={}
+    stack=[(rid,False) for rid in reversed(children.get(None,[]))]
+    while stack:
+        rid,leaving=stack.pop()
+        if leaving:end[rid]=len(order);continue
+        start[rid]=len(order);order.append(rid)
+        stack.append((rid,True))
+        stack.extend((child,False) for child in reversed(children.get(rid,[])))
+    return order,start,end
+
+
+def _contains_descendant(start,end,ancestor,descendant):
+    return start[ancestor]<start[descendant]<end[ancestor]
 
 
 def _distinct_focus_depth(child,parent,coords,regions):
     """Explicitly independent layer/optical data takes precedence over ownership."""
     c,p=regions[child],regions[parent]
-    cl,pl=coords[child]['layer'],coords[parent]['layer']
-    if 'layer' in c and cl!=pl:return True
-    cf,pf=c.get('focus_detail',{}),p.get('focus_detail',{})
-    if 'plane_index' in cf and cf['plane_index']!=pf.get('plane_index'):return True
-    def distance(region):
-        optical=region.get('focus_detail',{}).get('optical_distance_m')
-        space=region.get('space',{})
-        return optical if optical is not None else space.get('distance_m',space.get('position_m',[None]*3)[2])
-    cd,pd=distance(c),distance(p)
-    return cd is not None and (pd is None or not equal(cd,pd))
+    return coords[child]['layer']!=coords[parent]['layer'] or _independent_depth(c,p)
 
 
-def _local_focus_targets(regions,coords,chains,focus):
+def _local_focus_targets(regions,coords,order,focus):
     """Resolve local intent parent-first; no distance is fabricated."""
     targets={}
-    for rid in sorted(regions,key=lambda k:len(chains[k])):
+    for rid in order:
         r=regions[rid];parent=r.get('parent');layer=coords[rid]['layer']
         detail=r.get('focus_detail',{})
         if 'focus' in r:target={'value':r['focus'],'source':'author'}
@@ -360,8 +381,10 @@ def fit_primary(relations,comp,locked):
     # All declared descendants must fit. A point is a zero-extent bound;
     # absent width stays absent rather than becoming an invented box.
     children=[]
-    for r in regions.values() if p else ():
-        if p['id'] in _ancestor_chain(regions,r['id']):
+    if p:
+        order,start,end=_region_index(regions)
+        for rid in order[start[p['id']]+1:end[p['id']]]:
+            r=regions[rid]
             if 'box' in r:children.append(r['box'])
             elif 'anchor' in r:children.append([*r['anchor'],0,0])
     bounds=None
@@ -461,8 +484,13 @@ def resolve(relations,decisions,author_constraints):
         opposite={'left':'right','right':'left','top':'bottom','bottom':'top'}
         if side in opposite and margins[side]<margins[opposite[side]]-1e-8:
             add('NEGATIVE_SPACE_DIRECTION_NOTE','geometry','明确留白方向与主体框提供的空间不一致；可保留有意的不等量配重。','warning')
-    chains={rid:_ancestor_chain(regions,rid) for rid in regions}
-    ancestors={rid:set(chain) for rid,chain in chains.items()}
+    order,start,end=_region_index(regions)
+    def ancestor(a,b):return _contains_descendant(start,end,a,b)
+    effective_layers={}
+    for rid in order:
+        r=regions[rid];parent=r.get('parent')
+        effective_layers[rid]=r.get('layer') if 'layer' in r else (
+            effective_layers[parent] if parent is not None and not _independent_depth(r,regions[parent]) else None)
     coords={}
     for rid,r in regions.items():
         b=box if r is primary and box is not None else r.get('box')
@@ -471,43 +499,47 @@ def resolve(relations,decisions,author_constraints):
         pt=anchor if r is primary else r.get('anchor',_center(b) if b is not None else None)
         surface=deepcopy(r.get('surface',{}))
         if 'normal' in surface:surface['normal']=_unit(surface['normal'])
-        coords[rid]={'role':r['role'],'layer':_region_layer(regions,rid,chains[rid]),'box':deepcopy(b),'anchor':deepcopy(pt),
+        coords[rid]={'role':r['role'],'layer':effective_layers[rid],'box':deepcopy(b),'anchor':deepcopy(pt),
                      'surface':surface,'protected':r.get('protected',False),'parent':r.get('parent')}
-    # Declared subareas support precise protection and local light targets; no
-    # automatic inference from person/object class or generic body words.
-    for rid,r in regions.items():
-        chain=chains[rid]
+    # Carry the tightest known bound on each edge, and its actual author
+    # source, through unbounded intermediate regions. No quadratic ancestry
+    # copies or invented width for an unknown-width primary.
+    inherited={}
+    for rid in order:
+        r=regions[rid];parent=r.get('parent')
+        bounds=list(inherited[parent]) if parent is not None else [(None,None)]*4
+        if parent is not None:
+            pb=coords[parent]['box']
+            limits=([pb[0],pb[1],pb[0]+pb[2],pb[1]+pb[3]] if pb is not None else
+                    [None,anchor[1]-h/2,None,anchor[1]+h/2] if regions[parent] is primary else [None]*4)
+            for i,v in enumerate(limits):
+                old,_=bounds[i]
+                if v is not None and (old is None or (v>old if i<2 else v<old)):bounds[i]=(v,parent)
+        inherited[rid]=bounds
         b=coords[rid]['box'];pt=coords[rid]['anchor']
-        for aid in chain:
-            pb=coords[aid]['box']
-            if pb is None:
-                if regions[aid] is primary:
-                    lo,hi=anchor[1]-h/2,anchor[1]+h/2
-                    if b is not None:outside=b[1]<lo-1e-9 or b[1]+b[3]>hi+1e-9
-                    else:outside=pt is not None and not lo-1e-9<=pt[1]<=hi+1e-9
-                    if outside:add('SUBREGION_OUTSIDE_PARENT','regions',
-                        f'明确细部区域 {rid} 超出已知主区 {aid} 纵向范围，不推测未知宽度。')
-                continue
-            outside=(not (_contains(pb,b[:2]) and _contains(pb,[b[0]+b[2],b[1]+b[3]]))
-                     if b is not None else pt is not None and not _contains(pb,pt))
-            if r is primary and b is None and pt is not None:
-                # Height is a declared design extent even when width is unknown.
-                outside=outside or not (_contains(pb,[pt[0],pt[1]-h/2]) and _contains(pb,[pt[0],pt[1]+h/2]))
-            if outside:
-                add('SUBREGION_OUTSIDE_PARENT','regions',
-                    f'明确细部区域 {rid} 超出已声明祖先区域 {aid} 的整体框，不推测重新裁切。')
+        extent=([b[0],b[1],b[0]+b[2],b[1]+b[3]] if b is not None else
+                [pt[0],pt[1]-h/2,pt[0],pt[1]+h/2] if r is primary and pt is not None else
+                [*pt,*pt] if pt is not None else None)
+        if extent is not None:
+            for i,(v,owner) in enumerate(bounds):
+                if v is not None and (extent[i]<v-1e-9 if i<2 else extent[i]>v+1e-9):
+                    add('SUBREGION_OUTSIDE_PARENT','regions',
+                        f'明确细部区域 {rid} 超出已声明祖先区域 {owner} 的已知范围，不推测重新裁切。')
+                    break
     explicit_occlusions={(l['from'],l['to']) for l in relations.get('links',[]) if l['kind']=='occludes'}
     for rid,r in regions.items():
         if not r.get('protected') or coords[rid]['box'] is None or coords[rid]['layer'] is None:continue
         for other,o in regions.items():
-            if other==rid or other in ancestors[rid] or rid in ancestors[other] or coords[other]['layer'] is None:continue
+            if other==rid or ancestor(other,rid) or ancestor(rid,other) or coords[other]['layer'] is None:continue
             if LAYERS[coords[other]['layer']]<LAYERS[coords[rid]['layer']] and coords[other]['box'] is not None and (other,rid) not in explicit_occlusions and _overlaps(coords[other]['box'],coords[rid]['box']):
                 add('POTENTIAL_FOREGROUND_OCCLUSION','regions','靠前区域框与受保护区域框相交；仅提示潜在遮挡，不认定实际像素。','warning')
-    order=deepcopy(relations.get('read_order',[]))
-    if order and primary is not None and order[0]!=primary['id']:
+    read_order=deepcopy(relations.get('read_order',[]))
+    if read_order and primary is not None and read_order[0]!=primary['id']:
         add('READ_ORDER_NOTE','read_order','明确阅读顺序与指定首读区域不同；保留作者自由设计。','warning')
-    if not order and primary is not None:
-        order=[primary['id']]+[r['id'] for role in ('support','quiet') for r in regions.values() if r['role']==role and r.get('parent') is None]
+    if not read_order and primary is not None:
+        peer_parents=list(dict.fromkeys((primary.get('parent'),None)))
+        read_order=[primary['id']]+[r['id'] for role in ('support','quiet') for parent in peer_parents
+                                  for r in regions.values() if r['role']==role and r.get('parent')==parent]
     groups={}
     for r in regions.values():groups.setdefault(r.get('parent'),[]).append(r)
     weights=_normalized_weights(groups.get(None,[]))
@@ -516,9 +548,11 @@ def resolve(relations,decisions,author_constraints):
     if primary is not None and primary['id'] in primary_weights and any(w>primary_weights[primary['id']] for rid,w in primary_weights.items() if rid!=primary['id']):
         add('VISUAL_WEIGHT_COMPETITION','regions','辅助区域视觉权重超过主锚点；确认这是有意的审美安排。','warning')
     layers={k:[] for k in ('near','mid','far','unspecified')}
-    focus_targets=_local_focus_targets(regions,coords,chains,decisions['focus']['focus'])
+    focus_targets=_local_focus_targets(regions,coords,order,decisions['focus']['focus'])
     for rid,r in regions.items():
         layers[coords[rid]['layer'] or 'unspecified'].append(rid)
+        if r.get('focus')=='soft' and r.get('focus_detail',{}).get('sharpness',0)>=.8:
+            add('FOCUS_DETAIL_NOTE','regions.'+rid+'.focus_detail','明示柔焦与高局部清晰目标并存；核对有意的光学柔化、局部锐度关系。','warning')
         if r['role']=='primary' and focus_targets[rid]['value']=='soft':
             add('PRIMARY_FOCUS_NOTE','regions','主锚点为柔焦；保留作者创作选择。','warning')
     areas={};palette={};detail_areas={}
@@ -565,7 +599,7 @@ def resolve(relations,decisions,author_constraints):
                 add('PROTECTED_REGION_OCCLUDED','links','明示不得遮挡的区域与明确遮挡关系互斥。')
             elif dst['role']=='primary':add('PRIMARY_OCCLUSION_NOTE','links','主锚点存在明确遮挡，保持作者指定的可辨轮廓。','warning')
             for rid,r in regions.items():
-                if t in ancestors[rid] and r.get('protected') and bc is not None and coords[rid]['box'] is not None and _overlaps(bc,coords[rid]['box']):
+                if ancestor(t,rid) and r.get('protected') and bc is not None and coords[rid]['box'] is not None and _overlaps(bc,coords[rid]['box']):
                     add('PROTECTED_SUBREGION_RISK','links','遮挡区边界与受保护细部框相交；仅为几何风险，不把框重合当成实际像素遮挡。','warning')
         elif k=='mirror' and src.get('surface',{}).get('reflectance')=='matte':
             add('MIRROR_SURFACE_CONFLICT','links','明确哑光反射性质不能作为清晰镜像载体。')
@@ -588,7 +622,7 @@ def resolve(relations,decisions,author_constraints):
             incident=None;mirror_alignment=None
             if e.get('direct') is True and normal is not None and l['vector'] is not None:
                 incident=round(max(-1,min(1,_dot(normal,l['vector']))),10)
-                if response=='diffuse' and e.get('coverage',1)>0 and e.get('strength',1)>0:
+                if response=='diffuse' and effect_active(l,e):
                     if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。')
                     elif incident<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
                 if response=='specular':
@@ -603,12 +637,12 @@ def resolve(relations,decisions,author_constraints):
                                          'vector':deepcopy(l['vector']),'incidence_cosine':incident,
                                          'ideal_mirror_camera_alignment':mirror_alignment,
                                          'scope':'geometric_incidence_not_rendered_intensity'})
-            if response=='transmission' and surface.get('transmission')=='opaque':
+            if effect_active(l,e) and response=='transmission' and surface.get('transmission')=='opaque':
                 add('OPAQUE_TRANSMISSION_CONFLICT','lights','不透光表面不能承担明确的透射受光。')
-            if response=='specular' and surface.get('reflectance')=='matte':
+            if effect_active(l,e) and response=='specular' and surface.get('reflectance')=='matte':
                 add('SPECULAR_SURFACE_NOTE','lights','哑光区域的镜面高光应克制，保留实际材质。','warning')
-            in_primary=primary is not None and (r is primary or primary['id'] in ancestors[r['id']])
-            positive=e.get('coverage',1)>0 and e.get('strength',l.get('strength',0))>0
+            in_primary=primary is not None and (r is primary or ancestor(primary['id'],r['id']))
+            positive=effect_active(l,e) and e.get('strength',l.get('strength',0))>0
             if in_primary and response=='diffuse' and positive and l['role'] in {'fill','ambient'}:
                 if l['role']=='fill' and author_constraints.get('fill')=='none':
                     if r is primary:
@@ -640,6 +674,9 @@ def resolve(relations,decisions,author_constraints):
     if eq is not None and eq>0 and actual is not None and not math.isclose(eq,actual,rel_tol=.01):
         if 'focal_mm' in author_constraints:add('OPTICAL_VIEW_ANGLE_NOTE','optics','实际感光面和物理焦距推得的对角等效值与明示视角意图不同；保留作者约束。','warning')
         else:add('OPTICAL_VIEW_ANGLE_DRIFT','optics','未锁定视角应与明确物理光学数据协调。')
+    sensor=pc.get('sensor_aspect')
+    if sensor is not None and not math.isclose(sensor,a,rel_tol=1e-8):
+        add('SENSOR_CANVAS_NOTE','optics','物理感光面比例与设计画幅不同；视场仍按声明感光面计算，原生画面适配方式未知，不裁切。','warning')
     # Compare only the author's common, complete attention mix; a child detail
     # never competes directly with its parent or a region in another group.
     # Avoid repeating the existing legacy-weight advisory for the same region.
@@ -669,11 +706,12 @@ def resolve(relations,decisions,author_constraints):
                     and f['distance_m']==precision['space'][rid]['distance_m']):
                 add('TEXTURE_FOCUS_NOTE','regions.'+rid+'.surface',
                     '明确微纹理的近似投影周期不大于弥散斑直径；可能削弱指定纹理反差，核对局部焦域或保留艺术表达。','warning')
-    return {'scope':'authored_visual_design_not_image_measurement',
+    spatial=space_evidence(decisions['space']['technique'],regions,coords,precision['space'],precision['texture'],links,a,author_constraints)
+    return {'scope':'authored_visual_design_not_image_measurement','space_evidence':spatial,
             'geometry':{'canvas_aspect':a,'primary_box':deepcopy(box),'scope':scope,
                         'anchor':deepcopy(anchor),'visible_height':h,'margins':margins,
                         'visible_shape_ratio':round(box[2]*a/box[3],10) if box is not None and not box_violation(box) and number(box[2]*a/box[3]) else None},
-            'regions':coords,'layers':layers,'read_order':order,'attention_weights':weights,
+            'regions':coords,'layers':layers,'read_order':read_order,'attention_weights':weights,
             'focus_targets':focus_targets,'palette':palette,'color_areas':areas,'detail_color_areas':detail_areas,
             'detail_weights':detail_weights,'links':links,
             'lights':lights,'illumination':illumination,'shadows':shadows,

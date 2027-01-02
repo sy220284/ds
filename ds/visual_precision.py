@@ -9,7 +9,7 @@ import math
 import colorsys
 import re
 from .design_geometry import number, vector, issue
-from .relation_geometry import measure_links
+from .relation_geometry import measure_links, known_anchors
 
 CHANNELS=('area','luminance','contrast','color','sharpness','motion')
 UNIT='unit'; POS='positive'; FIN='finite'; HEX='hex'
@@ -108,6 +108,13 @@ def _valid(v,s):
             ('factor' not in p or _unit_num(p['factor'])) for p in v)
     return False
 
+def effect_active(light,effect):
+    """Explicit zero contribution is inactive; missing strength remains unknown."""
+    return (light.get('strength',1)!=0 and effect.get('strength',1)!=0 and
+            effect.get('coverage',1)!=0 and
+            all(hop.get('factor',1)!=0 for hop in effect.get('path',[])))
+
+
 def inspect_precision(relations, regions):
     """Run after core references and object shapes have been checked."""
     issues=[]
@@ -141,7 +148,8 @@ def inspect_precision(relations, regions):
                 for k,hop in enumerate(e['path']):
                     region=regions.get(hop['region'])
                     if region is None:add('UNKNOWN_LIGHT_PATH_REGION',path+f'.path.{k}','传递路径必须引用已有区域。')
-                    elif hop['interaction']=='transmission' and region.get('surface',{}).get('transmission')=='opaque':
+                    elif (effect_active(l,e) and hop['interaction']=='transmission' and
+                          region.get('surface',{}).get('transmission')=='opaque'):
                         add('OPAQUE_TRANSMISSION_CONFLICT',path+f'.path.{k}','明示不透光载体不能承担透射路径。')
                 if e.get('direct') is True:add('INDIRECT_PATH_CONFLICT',path,'经反射/透射/散射的路径不是未经介质的直接光。')
     for i,s in enumerate(relations.get('shadows',[])):check(s,'shadow',f'shadows.{i}',embedded=True)
@@ -237,6 +245,49 @@ def _blur(path,interval,duration,camera_path,camera_interval):
     if camera_path:
         end=sample(camera_path,t);delta=[delta[i]-end[i]+camera_path[0][i] for i in range(2)]
     return [round(x,10) for x in delta] if vector(delta,2) else None
+
+# Each space method refers to its own visible mechanism, rather than treating
+# "deep" as sufficient evidence of seven different spatial decisions.
+SPACE_CONTROLS={
+    'scale-depth':('distance_m','extent_m','projected_extent_mm'),
+    'air-perspective':('distance_m','haze','contrast_retention','saturation_retention','detail_retention'),
+    'texture-depth':('distance_m','texture_period_mm','projected_period_mm','texture_contrast'),
+    'high-distance':('anchor','position_m','distance_m'),
+    'deep-distance':('anchor','distance_m','box'),
+    'level-distance':('anchor','position_m','contrast_retention'),
+    'near-far':('anchor','distance_m','box'),
+}
+
+
+def space_evidence(technique,regions,coords,space,texture,links,aspect,author_constraints):
+    controls=SPACE_CONTROLS.get(technique)
+    if controls is None:return None
+    anchors=known_anchors(regions,coords,author_constraints)
+    observations={}
+    for rid in regions:
+        data={**space[rid],**texture[rid],'anchor':anchors[rid],'box':coords[rid]['box']}
+        row={k:deepcopy(data[k]) for k in controls if data.get(k) is not None}
+        if coords[rid]['layer'] is not None:row['layer']=coords[rid]['layer']
+        if row:observations[rid]=row
+    routes=[]
+    for link in links:
+        a,b=link['from'],link['to'];la,lb=coords[a]['layer'],coords[b]['layer']
+        da,db=space[a]['distance_m'],space[b]['distance_m']
+        if not ((la is not None and lb is not None and la!=lb) or
+                (da is not None and db is not None and da!=db)):continue
+        row={'from':a,'to':b,'kind':link['kind']}
+        if link['kind']=='leads-to':
+            points=link.get('points')
+            start,end=(points[0],points[-1]) if points else (anchors[a],anchors[b])
+            if start is not None and end is not None:
+                dx=end[0]-start[0];dy=_finite_calc(lambda:(end[1]-start[1])/aspect)
+                if dy is not None:row['displacement_frame_widths']=[dx,dy]
+        if da is not None and db is not None:row['distance_ratio']=_finite_calc(lambda:db/da)
+        routes.append(row)
+    return {'technique':technique,'observations':observations,'relations':routes,
+            'direction_target':{'high-distance':'vertical','level-distance':'horizontal'}.get(technique),
+            'scope':'declared_spatial_targets_and_geometry_not_rendered_depth'}
+
 
 def resolve_precision(relations, decisions, coords, palette, links, aspect, author_constraints):
     """Derive geometry/optics and preserve local target parameters separately."""
