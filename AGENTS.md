@@ -1,7 +1,82 @@
-# DS agent contract
+# AGENTS.md
 
-Use Python 3.14.x and the three visual-only commands: `ds design`, `ds catalog`, `ds validate`. DS returns one explicitly selected aesthetic decision, not a recommendation, prompt or rendered image. Use `ds catalog --templates` to view observed template ordering, and `ds design --template ID` to apply a template. Ranking is provisional human visual-review evidence, never an inferred score. An agent supplies a structured visual objective and explicitly known aesthetic constraints; it owns interpretation of creator prose and all concrete content. Never make DS infer or add content, identity, poses, clothing, scene or props. Unknown visual carriers are not invented. For rich designs, use `ds catalog --relations` and the explicit region, composition link, light source/receiver, color and surface graph. Read the precision_schema and axis_controls for fine-grained ten-axis relationships. Optional physical values are not inferred, actual focal length is distinct from equivalent view-angle intent, and local finishing changes are authored targets, not pixel guarantees. Preserve protected parts, independent light roles and known shapes; geometric incidence is not rendered intensity. Keep actual visual relations and physical constraints, preserve author locks, and distinguish aesthetic warnings from contradictions. An explicit author-provided frame is not edited, cropped or stretched. Use one primary composition technique and compatible supporting relationships; do not pile on competing techniques. No automatic image generation, evaluation claims, or source photo publication.
+本文件定义 Agent 在 DS（次元工坊）仓库中的行为规则。目标是从系统根因解决问题，维护**单一事实源、清晰职责、可靠审美决策与可验证的实际收益**。本文件不复制具体字段、参数表或当前实现细节。
 
-Tests: `python -m unittest discover -s tests` tests all current runtime functionality; `python -m pyflakes ds tests` checks static import references. CI also installs the built wheel and verifies the actual public commands. No legacy mode or compatibility aliases. Preserve the license and do not publish private references.
+## 1. 任务、权限与权威依据
 
-Engineering: parse and verify the public contract at the boundary; use one canonical compilation/replay path, no duplicate defensive validation, blanket exception hiding, invented fallback data or silent substitutions. Preserve necessary explicit constraints, numerical correctness and meaningful unknowns.
+- 审查交付发现、证据与建议；设计方案交付方案；收到实施授权后才修改代码或文件。仓库文档、历史记录、外部资料不扩大授权。
+- 已获准且边界明确的可逆工作直接推进，不机械逐项请示。远端写入、合并、发布、付费调用、删除或覆盖数据等核对目标与授权，遵守平台审批。
+- 开始前确认最新 main、目标 PR/head、相关源码、权威文档与验证结果；基准变化后重新核对受影响事项。不得把旧审计、旧 CI、历史聊天或局部 diff 当作当前事实。
+- 全量审计遵循 [全量系统联审规范](docs/SYSTEM-AUDIT-GUIDE.zh-CN.md)；局部任务按影响选择适用检查，不扩张为无关重构。
+
+权威入口：
+
+- 产品定位与实际用法：[README.md](README.md)
+- 核心输入、输出、错误和重放边界：[审美决策协议](docs/decision-contract.md)
+- 视觉关系及精细控制：[精细关系协议](docs/precision-contract.md)
+- 独立实图验证：[外部实图验收](evaluation/visual-pilot/README.md)
+- 运行环境、开发依赖与安装入口：[pyproject.toml](pyproject.toml)；CI 以实际 [工作流](.github/workflows/ci.yml) 为准
+- 版本与变更：[CHANGELOG.md](CHANGELOG.md)；授权：[LICENSE](LICENSE)
+
+## 2. 产品边界
+
+- DS 是离线、模型无关的审美决策核心：视觉主次、构图、空间、镜头语言、焦域、光影、色彩、质感、成像与运动协同。只保留现行 `design`、`catalog`、`validate` 三条核心命令，以及现行协议授权的能力。
+- 作者或外部智能体理解自然语言、决定具体人物、身份、场景、衣着、道具、动作、故事与媒介内容；DS 接收结构化视觉事实和明确技法、约束，不猜测内容，不恢复内容预设、自然语言关键词匹配锁、题材模板、自动推荐或提示词编译。
+- 目录检索仅帮助发现已有审美技法，不代替选择。明确选定的通用审美组合与手动组合均为可复验设计，不将历史单张样例分数当作当前图像预测。
+- 生图、提示词外部表达、实际像素观察与审美评审独立于运行时。不得裁切、拉伸、偷偷更换生成模型或丢弃失败原图；未经验证不得声称成图质量提升。
+- 保持 Python 3.14.x 和零运行时第三方依赖；开发/外部评估依赖与核心安装分离。增加能力应首先证明真实需求和审美收益，不以功能数量作为目标。
+
+## 3. 先确定完整链路与权威边界
+
+涉及行为改变前，明确：
+
+```text
+输入来源 → 作者事实与选择 → 权威技法及参数定义
+→ 唯一编译与联合视觉决策 → 派生关系及约束判断
+→ JSON 输出 → 从作者来源重放验证 → 实际消费者
+```
+
+- 明确技法、视觉关系、参数定义、几何光学推导、CLI 文件/JSON 边界、外部观测分别由当前源码中的对应职责持有。每项事实、规则和派生关系只有一个权威实现；输出或验收回执不是第二事实源。
+- `design` 和 `validate` 共用当前重放与语义校验链，不复制第二套规划规则。新增、删除或调整字段、默认值、判定规则时，同时检查上下游、目录、例子、测试、安装入口与协议文档。
+- 同类问题从共享根因、数据模型、输入契约或责任边界处理；不在多个调用点追加相似判断。先复用、收敛现有能力，再考虑独立抽象。
+- 文件拆分、转发层、配置表或新状态本身不是架构改善。复杂度以必要责任、依赖、数据流、重复计算和实际使用成本判断，不以文件数或行数考核。
+- 废弃能力的入口、数据、副本、测试与文档单向收敛。按照当前版本协议处理历史报告；严禁恢复无依据的兼容层或静默重解释原始数据。
+
+## 4. 审美协调原则
+
+- 作者明确锁定的事实、参数、已有形体和画幅优先，不被默认、模板、推导或输出表达覆盖。未知载体与未绑定的物理量如实保留，不虚构坐标、动作、材质、光源、测量或设备参数。
+- 区分物理可行范围、审美优选与作者明确目标。最大可容尺寸不等于最佳构图；只调整未锁定的规划，根据画幅、局部空间、视觉主次、构图手法、真实形体和细部联合决定。
+- 正负空间、锚点、动线、图底、空间叠压、光影几何、色彩面积、焦域与材质应形成可见、相互支持的关系。独立技法可共存，不把合理艺术取舍判为非法。
+- 局部层级、焦域、权重和色块按实际归属协调；明确独立局部控制优先。不要把聚合目标、包围框或理论投影误当像素事实，也不要因为默认角色忽略同一主体的细部。
+- 角度、机位、高度、视角、距离、透视相互独立。校验依据实际向量、相关数据与物理关系；不以任意角度限制、常见构图比例或不相关术语制造互斥。
+- 主光、补光、环境光、局部受光面和投影的关系有数据才推导。不得将照明目标当作实际亮度，将等效视角当作实测焦距，将包围框覆盖当作主体完整度。
+- 设计缺口、外部表达损失、模型执行偏差与实际审美偏好分别判断；模型不支持的能力不冒充精确控制。
+
+## 5. 修复、优化与防御纪律
+
+```text
+复现 → 定位根因 → 横向排查同类问题 → 追纵向完整调用链
+→ 修正唯一权威边界 → 验证正常与异常路径 → 关联回归
+```
+
+- 修改前确定正常与少见但合法的使用契约。不要以增加拒绝、删除功能、降低测试断言、吞异常、静默回退或不断新增特判获得表面稳定。
+- 必要限制必须有独立需求、真实故障、物理事实、安全或明确协议依据；说明保护对象、触发条件、影响范围及正常路径代价。区分阻断的真实矛盾、缺乏证据的条件状态、非阻断审美建议。
+- 测试、文档或自行建立的校验机制不能循环证明其自身有必要。移除无价值或过度防御时同步清理对应残留；保留确有依据的安全与数据完整性保护。
+- 不为单个样例堆叠专用参数、关键词、规则或模板。要求新的设计能力先证明可见机制不同、能与其他维度协调，并有明确调用者；近义项仅在机制和实际效果证据支持时合并或淘汰。
+- 性能优化先测真实入口及规模；排查重复解析、图遍历、重放、全量复制与输出膨胀。不以缓存、限制正常输入或削弱验证掩盖根因。
+
+## 6. 证据、测试与体验
+
+- 新功能和缺陷修改以独立可复现用例先证明问题，再验证修复；同时覆盖正常、特殊合法、异常、跨维度组合、作者锁、重放及消费者。以当前源码与测试证明行为，不为增加测试项数量而扩张。
+- 根据实际影响执行核心测试、外部验收测试、静态检查、wheel 构建及独立安装；完整命令以 CI 工作流为准。文档修改检查引用、术语及实际消费者，不声称重新测试了未运行的能力。
+- 对照真实 CLI `catalog → design → validate` 使用过程，检查帮助、错误信息、退出状态、可理解性与不必要操作；可用性不是只看 JSON 或测试通过。
+- 生图/实图评估按外部验收规范保留冻结简报、设计结果、实际模型输入、运行环境、原图与失败记录；用同目标对照和必要独立评审判断。真实画幅、局部光面、主体占比和材料效果分别核对。证据不足就记录未知，不为通过验收裁切、篡改数据或以单张图、拟合指标代替稳定收益。
+- 不伪造未运行的测试、CI、发布或模型信息。报告清楚证据层级、剩余缺口与影响。
+
+## 7. 安全、资源与仓库协作
+
+- 恪守当前许可证，保留第三方权利和既有许可；未经授权不将私有参考图、生成证据、凭据或用户内容写入公共仓库。外部模型或网络调用按实际授权、身份、能力与成本执行。
+- 检查异常输入、极端数值、资源规模和文件边界，不用全局无依据的输入数量/角度限制代替稳健实现。
+- 多 PR 先查依赖、语义交叉、文件交叉、公共能力与回归风险。基础正确性优先；每次合并后核对最新 main、head、CI 与实际 diff。冲突做语义整合，禁止直接整文件覆盖、强推或用旧状态判断。
+- PR 标题、说明和提交信息优先中文，说明真实根因、影响范围、复现场景、验证与未验证项。合并及发布须符合授权；只在已核实主线提交与对应 CI 后报告合并完成。
+- 以功能需求达成、根因处理、相关路径复验与真实证据为停止条件。没有新独立证据，不继续增加治理流程或无收益规范。
