@@ -12,9 +12,10 @@ import colorsys
 import math
 from .decision_catalog import BY_ID
 from .composition_evidence import directed_path_witness
+from .relation_scope import scope_slice
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector, visual_weights, color_weights
 
-from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, space_evidence, equivalent_focal)
+from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision, effect_active, surface_supports, occlusion_active, space_evidence, equivalent_focal)
 
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
@@ -61,7 +62,6 @@ class SceneFacts:
     normals: dict = field(default_factory=dict)
     key_id: str | None = None
     equivalent_focal_mm: float | None = None
-    has_relations: bool = False
     aspect_ratio: str = '9:16'
     framing: str | None = None
 
@@ -74,7 +74,6 @@ def bind_scene(brief: dict) -> SceneFacts:
     """
     facts=SceneFacts(constraints=deepcopy(brief.get('constraints',{})),
                      available=deepcopy(brief.get('available',{})),
-                     has_relations='relations' in brief,
                      aspect_ratio=brief.get('aspect_ratio','9:16'),
                      framing=brief.get('framing'))
     value=deepcopy(brief.get('relations',{}))
@@ -292,7 +291,7 @@ def _inspect(value,facts):
     elif len(active_keys)>1:
         receivers=set();overlap=False
         for l in active_keys:
-            targets={e['region'] for e in l.get('effects',[]) if effect_active(l,e)}
+            targets={e['region'] for e in l.get('effects',[]) if effect_active(l,e,regions)}
             overlap=overlap or bool(receivers & targets)
             receivers.update(targets)
         if overlap:add('MULTIPLE_KEY_LIGHTS','lights','多个主光作用域相交；保留各自方向，核对局部主光关系。','warning')
@@ -304,21 +303,20 @@ def _inspect(value,facts):
            for r in regions.values())>1:derived['multiple_anchors']=True
     if any(r['role']=='support' for r in regions.values()):derived['secondary_region']=True
     for l in links:
+        if l.get('coverage')==0:continue
         k=l['kind']
         if k=='leads-to':
             derived['leading_line']=True
             if l.get('shape') in {'curve','s-curve','c-curve','loop'}:derived['curved_path']=True
         if k=='frames':derived['frame_structure']=True
-        if k=='occludes':derived['overlap']=True
+        if occlusion_active(l):derived['overlap']=True
         if k=='repeats':derived['repetition']=True
         if k=='mirror':derived['reflective_surface']=True
     materials=set()
     for r in regions.values():
         surf=r.get('surface',{})
-        if surf.get('reflectance') in {'glossy','mirror','mixed'}:derived['reflective_surface']=True
-        if surf.get('reflectance')=='matte':derived['diffuse_surface']=True
-        if surf.get('transmission') in {'translucent','transparent'}:derived['translucent_surface']=True
-        if surf.get('texture') is True or 'texture_period_mm' in surf:derived['texture_surface']=True
+        for carrier in ('reflective_surface','diffuse_surface','translucent_surface','texture_surface'):
+            if surface_supports(surf,carrier):derived[carrier]=True
         if 'reflectance' in surf or 'transmission' in surf:materials.add((surf.get('reflectance'),surf.get('transmission')))
     if any(x[0] is not None and y[0] is not None and x[0]!=y[0] or
            x[1] is not None and y[1] is not None and x[1]!=y[1] for x in materials for y in materials):
@@ -389,10 +387,8 @@ def _ancestor_chain(regions,rid):
 
 
 def _independent_depth(child,parent,facts):
-    cf,pf=child.get('focus_detail',{}),parent.get('focus_detail',{})
-    if 'plane_index' in cf and cf['plane_index']!=pf.get('plane_index'):return True
-    cd,pd=(facts.optical_distances[r['id']] for r in (child,parent))
-    return cd is not None and (pd is None or not equal(cd,pd))
+    cd,pd=(facts.axis_distances[r['id']] for r in (child,parent))
+    return cd is not None and (pd is None or not math.isclose(cd,pd,rel_tol=1e-8))
 
 
 def _region_index(regions):
@@ -417,36 +413,46 @@ def _contains_descendant(start,end,ancestor,descendant):
 def _distinct_focus_depth(child,parent,coords,regions,facts):
     """Explicitly independent layer/optical data takes precedence over ownership."""
     c,p=regions[child],regions[parent]
-    return coords[child]['layer']!=coords[parent]['layer'] or _independent_depth(c,p,facts)
+    cd,pd=facts.optical_distances[child],facts.optical_distances[parent]
+    ci=c.get('focus_detail',{}).get('plane_index',facts.focus_planes[child])
+    pi=p.get('focus_detail',{}).get('plane_index',facts.focus_planes[parent])
+    return (coords[child]['layer']!=coords[parent]['layer'] or _independent_depth(c,p,facts)
+            or ci is not None and ci!=pi
+            or cd is not None and (pd is None or not math.isclose(cd,pd,rel_tol=1e-8)))
+
+
+def _focus_intent(focus_decision,rid):
+    local=next((row['targets']['focus'] for row in focus_decision.get('local_targets',[])
+                if 'focus' in row['targets'] and rid in row['scope']['ids']),None)
+    return local if local is not None else focus_decision.get('focus'),local
+
+
+def _sharp_focus_intent(focus,local_focus,layer):
+    return focus=='deep' or local_focus in {'selective','macro'} or focus=='near' and layer=='near'
 
 
 def _local_focus_targets(facts,coords,order,focus_decision):
-    regions=facts.regions
     """Resolve local intent parent-first; no distance is fabricated."""
+    regions=facts.regions
     targets={}
     for rid in order:
         r=regions[rid];parent=r.get('parent');layer=coords[rid]['layer']
         detail=r.get('focus_detail',{})
-        focus=focus_decision.get('focus')
-        for local in focus_decision.get('local_targets',[]):
-            if local['scope']['kind'] in {'region','regions'} and rid in local['scope']['ids']:
-                focus=local['targets'].get('focus',focus)
+        focus,local_focus=_focus_intent(focus_decision,rid)
         if 'focus' in r:target={'value':r['focus'],'source':'author'}
         elif 'sharpness' in detail:
             target={'value':'sharp' if detail['sharpness']>=.8 else 'unspecified','source':'author_detail'}
-        elif any(local['scope']['kind'] in {'region','regions'} and rid in local['scope']['ids']
-                 and local['targets'].get('focus') in {'selective','macro'}
-                 for local in focus_decision.get('local_targets',[])):
+        elif _sharp_focus_intent(focus,local_focus,layer):
             target={'value':'sharp','source':'technique'}
         elif focus=='split':
             target={'value':'sharp','source':'technique'} if facts.focus_planes[rid] is not None else {'value':'unspecified','source':'unbound'}
-        elif r['role']!='primary' and parent is not None and not _distinct_focus_depth(rid,parent,coords,regions,facts):
+        elif local_focus is None and r['role']!='primary' and parent is not None and not _distinct_focus_depth(rid,parent,coords,regions,facts):
             target={'value':targets[parent]['value'],'source':'parent'}
         elif r['role']!='primary' and parent is not None and ('optical_distance_m' in detail or 'plane_index' in detail or 'space' in r) and focus not in {'deep','near'}:
             # The detail has independent optics; a support role cannot turn a
             # measured/declared focal plane into a forced soft-focus decision.
             target={'value':'unspecified','source':'unbound'}
-        elif focus=='deep' or (focus=='near' and layer=='near') or (focus in {'selective','layered','edge','macro'} and r['role']=='primary'):
+        elif focus in {'selective','layered','edge','macro'} and r['role']=='primary':
             target={'value':'sharp','source':'technique'}
         elif focus=='layered':target={'value':'layered','source':'technique'}
         elif focus in {'selective','macro'} or (focus=='near' and layer is not None):target={'value':'soft','source':'technique'}
@@ -467,7 +473,7 @@ def side_light_azimuth(facts,source,default,frame):
     elevation=light.get('elevation_deg',facts.constraints.get('key_elevation_deg') if key else None)
     if elevation is None:return default
     normals=[facts.normals[e['region']] for e in light.get('effects',())
-             if e.get('direct') is True and e['kind']=='diffuse' and not e.get('path') and effect_active(light,e)]
+             if e.get('direct') is True and e['kind']=='diffuse' and not e.get('path') and effect_active(light,e,facts.regions)]
     if not normals or any(n is None for n in normals):return default
     def faces_all(angle):
         direction=light_vector(angle,elevation)
@@ -477,23 +483,17 @@ def side_light_azimuth(facts,source,default,frame):
 
 def _bound_path_ends(facts,selections,primary):
     """Actual path endpoints directed at this primary, in the selected scope."""
-    frame=set();local={}
+    ends={}
     for row in selections:
-        kind,ids=row['scope']['kind'],row['scope']['ids']
-        if row['id'] not in {'leading-lines','s-curve','c-curve'}:continue
-        if kind=='frame':frame.add(row['id'])
-        if kind=='link':
-            for i in ids:local.setdefault(i,set()).add(row['id'])
-    ends=[]
-    for i,link in enumerate(facts.links):
-        tag=link.get('technique')
-        methods=frame|local.get(i,set())
-        if tag is not None:methods.intersection_update((tag,))
-        points=link.get('points')
-        if (link['kind']=='leads-to' and link['to']==primary and points and points[0]!=points[-1]
-                and link.get('coverage',1)>0 and any(directed_path_witness(k,points) for k in methods)):
-            ends.append((i,points[-1]))
-    return ends
+        identity=row['id']
+        if identity not in {'leading-lines','s-curve','c-curve'}:continue
+        _,indexed,_=scope_slice(facts,row)
+        for i,link in indexed:
+            points=link.get('points')
+            if (link['kind']=='leads-to' and link['to']==primary and points and points[0]!=points[-1]
+                    and link.get('coverage',1)>0 and directed_path_witness(identity,points)):
+                ends[i]=points[-1]
+    return sorted(ends.items())
 
 
 def color_target_active(palette,rid):
@@ -532,7 +532,7 @@ def _bind_separation_cues(links,regions,palette,focus_targets,illumination):
                                  'scope':'design_targets_not_measured_boundary'}
 
 
-def fit_primary(facts,comp,locked,selections):
+def fit_primary(facts,comp,locked,selections,methods):
     """Adjust planned scale only, never modify an existing or author-locked box."""
     p=next((x for x in facts.regions.values() if x['role']=='primary'),{})
     if comp.get('primary_box') is not None:return None
@@ -548,7 +548,6 @@ def fit_primary(facts,comp,locked,selections):
     sr=p.get('shape_ratio')
     lock_h='visible_height' in locked
     lock_a='anchor' in locked or 'anchor' in p
-    methods=set(comp.get('frame_techniques',comp.get('techniques',[])))
     lock_x=lock_a
     aspect=_aspect(comp['aspect_ratio']);x,y=comp.get('anchor') or (None,None);h=comp.get('visible_height')
     if 'centered' in methods and not lock_a and x is not None:x=.5
@@ -585,35 +584,44 @@ def fit_primary(facts,comp,locked,selections):
     # A partially authored geometry still has a real feasibility envelope:
     # an explicit height may exceed enclosing bounds even without an anchor.
     # Only actual locks constrain this envelope; an aesthetic preference may move.
-    if ((need>physical_cap+1e-9) or
-            (sr is not None and physical_cap<=0) or
-            (h is not None and lock_h and (h>physical_cap+1e-9 or h<need-1e-9))):
+    def feasible(cap,required):
+        return (required<=cap+1e-9 and (sr is None or cap>0)
+                and (not lock_h or required-1e-9<=h<=cap+1e-9))
+    if not feasible(physical_cap,need):
         return '已有范围、形状比例或作者锁定几何不能同时容纳。'
     # A declared frame link is a visual preference, not a new containment
     # assertion. Use its intersection only when unlocked and feasible;
     # indirect or incompatible frames leave the real domain untouched.
-    if p and 'frame-within' in methods and not (lock_a or lock_h):
+    frame_links={}
+    if p:
+        for row in selections:
+            if row['id']!='frame-within':continue
+            _,indexed,_=scope_slice(facts,row)
+            for i,link in indexed:
+                if (link['kind']=='frames' and link['to']==p['id'] and link.get('coverage',1)>0
+                        and 'box' in regions[link['from']]):
+                    frame_links[i]=link
+    framed=False
+    if frame_links:
         candidate=domain
-        for link in facts.links:
-            source=regions[link['from']]
-            if link['kind']=='frames' and link['to']==p['id'] and 'box' in source:
-                l,t,w,bh=source['box']
-                candidate=(max(candidate[0],l),max(candidate[1],t),
-                           min(candidate[2],l+w),min(candidate[3],t+bh))
+        for link in frame_links.values():
+            l,t,w,bh=regions[link['from']]['box']
+            candidate=(max(candidate[0],l),max(candidate[1],t),
+                       min(candidate[2],l+w),min(candidate[3],t+bh))
         cl,ct,cr,cb=candidate
-        if candidate!=domain and cl<cr and ct<cb:
+        if cl<cr and ct<cb:
             cap,required=limits(candidate)
-            if cap>0 and required<=cap and (bounds is None or
-                    (cl<=bounds[0] and ct<=bounds[1] and cr>=bounds[2] and cb>=bounds[3])):
+            frame_box=[cl,ct,cr-cl,cb-ct]
+            if cap>0 and feasible(cap,required) and (bounds is None or
+                    (_contains(frame_box,bounds[:2]) and _contains(frame_box,bounds[2:]))):
                 left,top,right,bottom=candidate
-                physical_cap,need=cap,required;bounded=True
+                physical_cap,need=cap,required;bounded=True;framed=True
     # Only an explicit framing or selected spatial placement mechanism with
     # real geometric context may introduce a preference. No default scene,
     # arbitrary focal point, or unrelated framing is supplied.
     anchors={'centered':.5,'thirds':2/3,'golden-ratio':(math.sqrt(5)-1)/2,'five-grid':.6}
     chosen=next((k for k in anchors if k in methods),None)
     side=comp.get('negative_space')
-    framed='frame-within' in methods and (bounded or p and any(l['kind']=='frames' and l['to']==p['id'] for l in facts.links))
     context=(sr is not None or bounded or h is not None or facts.framing is not None or side is not None)
     directed=(chosen is not None and context) or framed or (side is not None and 'negative-space' in methods)
     explicit_frame=facts.framing is not None and (sr is not None or chosen is not None or bounded or lock_a)
@@ -712,10 +720,8 @@ def resolve_scene(facts,decisions,selections):
     if box is not None:
         if 'anchor' not in author_constraints:comp['anchor']=_center(box)
         if 'visible_height' not in author_constraints:comp['visible_height']=box[3]
-    comp['frame_techniques']=sorted(methods)
-    conflict=fit_primary(facts,comp,author_constraints,selections)
+    conflict=fit_primary(facts,comp,author_constraints,selections,methods)
     if conflict:add('SHAPE_OUT_OF_FRAME','geometry',conflict)
-    comp.pop('frame_techniques')
     h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
     if anchor is not None and h is not None and (anchor[1]-h/2<-1e-9 or anchor[1]+h/2>1+1e-9):
         add('FRAME_OUT_OF_BOUNDS','geometry','可见几何超出画幅。')
@@ -799,16 +805,29 @@ def resolve_scene(facts,decisions,selections):
                     add('SUBREGION_OUTSIDE_PARENT','regions',
                         f'明确细部区域 {rid} 超出已声明祖先区域 {owner} 的已知范围，不推测重新裁切。')
                     break
-    explicit_occlusions={(l['from'],l['to']) for l in facts.links if l['kind']=='occludes'}
-    for rid,r in regions.items():
-        if not r.get('protected') or coords[rid]['box'] is None:continue
-        for other,o in regions.items():
-            if other==rid or ancestor(other,rid) or ancestor(rid,other):continue
-            d,od=facts.axis_distances[rid],facts.axis_distances[other]
-            layer,olayer=coords[rid]['layer'],coords[other]['layer']
-            nearer=od<d if od is not None and d is not None else layer is not None and olayer is not None and LAYERS[olayer]<LAYERS[layer]
-            if nearer and coords[other]['box'] is not None and (other,rid) not in explicit_occlusions and _overlaps(coords[other]['box'],coords[rid]['box']):
-                add('POTENTIAL_FOREGROUND_OCCLUSION','regions','靠前区域框与受保护区域框相交；仅提示潜在遮挡，不认定实际像素。','warning')
+    explicit_occlusions={(l['from'],l['to']) for l in facts.links if occlusion_active(l)}
+    if any(c['protected'] and c['box'] is not None for c in coords.values()):
+        # Sweep authored/planned box x-intervals before testing depth and
+        # ancestry. Use a difference, not x+width, to retain tiny intervals.
+        active=[]
+        for rid,c in sorted(((rid,c) for rid,c in coords.items() if c['box'] is not None),
+                            key=lambda item:item[1]['box'][0]):
+            b=c['box']
+            active=[(other,o) for other,o in active if b[0]-o['box'][0]<o['box'][2]]
+            for other,o in active:
+                if not (c['protected'] or o['protected']):continue
+                d,od=facts.axis_distances[rid],facts.axis_distances[other]
+                layer,olayer=c['layer'],o['layer']
+                if d is not None and od is not None:depth,other_depth=d,od
+                elif layer is not None and olayer is not None:depth,other_depth=LAYERS[layer],LAYERS[olayer]
+                else:continue
+                if depth==other_depth:continue
+                near,far=(other,rid) if other_depth<depth else (rid,other)
+                if (not coords[far]['protected'] or (near,far) in explicit_occlusions or
+                        ancestor(near,far) or ancestor(far,near)):continue
+                if _overlaps(o['box'],b):
+                    add('POTENTIAL_FOREGROUND_OCCLUSION','regions','靠前区域框与受保护区域框相交；仅提示潜在遮挡，不认定实际像素。','warning')
+            active.append((rid,c))
     read_order=deepcopy(facts.read_order)
     if read_order and primary is not None and read_order[0]!=primary['id']:
         add('READ_ORDER_NOTE','read_order','明确阅读顺序与指定首读区域不同；保留作者自由设计。','warning')
@@ -831,6 +850,9 @@ def resolve_scene(facts,decisions,selections):
             add('FOCUS_DETAIL_NOTE','regions.'+rid+'.focus_detail','明示柔焦与高局部清晰目标并存；核对有意的光学柔化、局部锐度关系。','warning')
         if r['role']=='primary' and focus_targets[rid]['value']=='soft':
             add('PRIMARY_FOCUS_NOTE','regions','主锚点为柔焦；保留作者创作选择。','warning')
+        explicit_focus,local_focus=_focus_intent(decisions['focus'],rid)
+        if _sharp_focus_intent(explicit_focus,local_focus,coords[rid]['layer']) and r.get('focus')=='soft':
+            add('FOCUS_EXPRESSION_NOTE','regions.'+rid+'.focus','所选清晰目标与明确局部柔焦有所不同，保留作者的局部表达。','warning')
     areas={};palette={};detail_areas={}
     for rid,r in regions.items():
         if 'color' not in r:continue
@@ -854,16 +876,31 @@ def resolve_scene(facts,decisions,selections):
         palette[rid]={**deepcopy(c),'target_relative_luminance':round(sum(x*y for x,y in zip(linear,(.2126,.7152,.0722))),5),
                       'target_hue_deg':round(hue*360,3) if sat>0 else None,'target_saturation':round(sat,5),'target_value':round(val,5),
                       'area_scope':'within_parent' if r.get('parent') is not None else 'frame'}
-        local_mode=next((local['targets']['mode'] for local in color.get('local_targets',[])
-                         if 'mode' in local['targets'] and local['scope']['kind'] in {'region','regions'}
-                         and rid in local['scope']['ids']),color.get('mode'))
+        local_modes={local['targets']['mode'] for local in color.get('local_targets',[])
+                     if 'mode' in local['targets'] and rid in local['scope']['ids']}
+        frame_mode='achromatic' if color.get('relationship')=='achromatic' else color.get('mode')
+        local_mode=('achromatic' if 'achromatic' in local_modes else 'color' if 'color' in local_modes else frame_mode)
         if local_mode=='achromatic' and len(set(rgb))>1:
             add('ACHROMATIC_TARGET_CONFLICT','regions','灰阶成像与明确有色的渲染目标互斥。')
+    accent_scopes=[]
     if color.get('relationship')=='accent' or 'muted-accent' in methods:
-        for parent,area in [(None,areas),*detail_areas.items()]:
-            if 'dominant' in area and area.get('accent',0)>area['dominant']:
+        accent_scopes.append({None:areas,**detail_areas})
+    for row in selections:
+        if row['id']!='muted-accent' or row['scope']['kind']=='frame':continue
+        selected_areas={}
+        for rid in row['scope']['ids']:
+            r=regions[rid];c=r.get('color',{})
+            if 'area' in c and 'role' in c:
+                group=selected_areas.setdefault(r.get('parent'),{})
+                group[c['role']]=group.get(c['role'],0)+c['area']
+        accent_scopes.append(selected_areas)
+    noted=set()
+    for accent_scope in accent_scopes:
+        for parent,area in accent_scope.items():
+            if parent not in noted and 'dominant' in area and area.get('accent',0)>area['dominant']:
                 add('COLOR_ACCENT_WEIGHT_NOTE','regions' if parent is None else 'regions.'+parent,
                     '同一归属组内强调色面积超过主要色域；确认视觉权重安排。','warning')
+                noted.add(parent)
     peers=groups.get(primary.get('parent'),[]) if primary is not None else []
     h_weights,c_weights=_role_distributions(facts,peers,primary_weights,areas,
                                            decisions['hierarchy'].get('priority'),color.get('relationship'))
@@ -875,7 +912,7 @@ def resolve_scene(facts,decisions,selections):
         bc,tc=coords[f]['box'],coords[t]['box'];k=l['kind']
         if 'technique' in l and l['technique'] not in selected:
             add('RELATION_TECHNIQUE_UNSELECTED','links','声明视觉联系可保留，但绑定技法没有在当前方案被明确选用。','warning')
-        if k=='occludes':
+        if occlusion_active(l):
             if coords[f]['layer'] is not None and coords[t]['layer'] is not None and LAYERS[coords[f]['layer']]>LAYERS[coords[t]['layer']]:
                 if 'layer' in src and 'layer' in dst:
                     add('OCCLUSION_DEPTH_CONFLICT','links','明确远层不能遮住相机前的明确近层。')
@@ -888,7 +925,7 @@ def resolve_scene(facts,decisions,selections):
             for rid,r in regions.items():
                 if ancestor(t,rid) and r.get('protected') and bc is not None and coords[rid]['box'] is not None and _overlaps(bc,coords[rid]['box']):
                     add('PROTECTED_SUBREGION_RISK','links','遮挡区边界与受保护细部框相交；仅为几何风险，不把框重合当成实际像素遮挡。','warning')
-        elif k=='mirror' and src.get('surface',{}).get('reflectance')=='matte':
+        elif k=='mirror' and l.get('coverage')!=0 and src.get('surface',{}).get('reflectance')=='matte':
             add('MIRROR_SURFACE_CONFLICT','links','明确哑光反射性质不能作为清晰镜像载体。')
         if 'points' in l and tc is not None and k=='leads-to' and not _contains(tc,l['points'][-1]):
             add('PATH_ENDPOINT_NOTE',f'links.{i}',f'动线 {f} → {t} 的终点未落到目标框；可保留间接阅读路径。','warning')
@@ -922,15 +959,16 @@ def resolve_scene(facts,decisions,selections):
         for e in l.get('effects',[]):
             r=regions[e['region']];surface=r.get('surface',{});response=e['kind']
             normal=coords[r['id']]['surface'].get('normal')
+            active=effect_active(l,e,regions)
             incident=None;mirror_alignment=None
             if e.get('direct') is True and normal is not None and l['vector'] is not None:
                 incident=round(max(-1,min(1,_dot(normal,l['vector']))),10)
-                if response=='diffuse' and effect_active(l,e):
+                if response=='diffuse' and active:
                     if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。',incidence_severity)
                     elif incident<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
-                if response=='specular' and effect_active(l,e) and incident<-1e-8:
+                if response=='specular' and active and incident<-1e-8:
                     add('DIRECT_RECEIVER_BACKFACE','lights','明确法线背向光源，直接镜面受光不成立。',incidence_severity)
-                if response=='specular' and effect_active(l,e) and incident>1e-8:
+                if response=='specular' and active and incident>1e-8:
                     reflected=[2*incident*n-v for n,v in zip(normal,l['vector'])]
                     ideal=_unit(reflected)
                     mirror_alignment=ideal[2] if ideal is not None else None
@@ -941,13 +979,13 @@ def resolve_scene(facts,decisions,selections):
                                          'angular_size_deg':l.get('angular_size_deg'),'path':deepcopy(e.get('path',[])),
                                          'vector':deepcopy(l['vector']),'vector_source':l['vector_source'],'incidence_cosine':incident,
                                          'ideal_mirror_camera_alignment':mirror_alignment,
-                                         'active':effect_active(l,e),'scope':'geometric_incidence_not_rendered_intensity'})
-            if effect_active(l,e) and response=='transmission' and surface.get('transmission')=='opaque':
+                                         'active':active,'scope':'geometric_incidence_not_rendered_intensity'})
+            if active and response=='transmission' and surface.get('transmission')=='opaque':
                 add('OPAQUE_TRANSMISSION_CONFLICT','lights','不透光表面不能承担明确的透射受光。')
-            if effect_active(l,e) and response=='specular' and surface.get('reflectance')=='matte':
+            if active and response=='specular' and surface.get('reflectance')=='matte':
                 add('SPECULAR_SURFACE_NOTE','lights','哑光区域的镜面高光应克制，保留实际材质。','warning')
             in_primary=primary is not None and (r is primary or ancestor(primary['id'],r['id']))
-            positive=effect_active(l,e) and e.get('strength',l.get('strength',0))>0
+            positive=active and e.get('strength',l.get('strength',0))>0
             if response=='diffuse' and positive and l['role'] in {'fill','ambient'}:
                 if in_primary and l['role']=='fill' and author_constraints.get('fill')=='none':
                     if r is primary:
@@ -1015,13 +1053,8 @@ def resolve_scene(facts,decisions,selections):
     spatial=[]
     for selected_method in selections:
         identity=selected_method['id'];binding=selected_method['scope']
-        scope_kind=binding['kind'];ids=set(binding['ids'])
-        if scope_kind=='link':
-            routes=[l for i,l in enumerate(links) if i in ids]
-            ids={rid for l in routes for rid in (l['from'],l['to'])}
-        elif scope_kind in {'region','regions'}:
-            routes=[l for l in links if l['from'] in ids and l['to'] in ids]
-        else:routes=links;ids=set(regions)
+        ids,indexed,_=scope_slice(facts,selected_method,links)
+        routes=[l for _,l in indexed]
         subset={rid:regions[rid] for rid in regions if rid in ids}
         row=space_evidence(identity,subset,coords,precision['space'],precision['texture'],routes,a)
         if row is not None:spatial.append({**row,'binding':binding})

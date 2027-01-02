@@ -275,9 +275,10 @@ class AuditEvidence(unittest.TestCase):
                 Image.new('RGB',(9,16),(i,j,40)).save(p)
             m=json.loads(self.make_manifest(paths).read_text())
             brief=m['briefs'][0]
-            brief.update(id=str(i),content_equivalent=True,baseline_design='professional',
+            brief.update(id=str(i),brief=f'distinct shared task {i}',content_equivalent=True,baseline_design='professional',
                          ds_design=design({'techniques':['centered'],'constraints':{'anchor':[.5,.5]}}))
             for s in brief['samples']:
+                s['prompt']=f'{s["arm"]} visual treatment for brief {i}'
                 requested={'model':'generator','version':'1','settings':{'quality':'high'}}
                 s.update(requested=requested,actual={**requested,'receipt':'service-record',
                     'request_sha256':hashlib.sha256(s['prompt'].encode()).hexdigest()},

@@ -75,6 +75,12 @@ class TestPilotReview(unittest.TestCase):
         self.assertAlmostEqual(geometry_observation([.2,.2,1e-250,1e-250],
                                                    [.2,.2,1e-250,1e-250])['iou'],1)
 
+    def test_decimal_box_overlap_uses_same_exact_coordinates_as_tolerance(self):
+        touching=geometry_observation([.2,.2,.1,.5],[.3,.2,.1,.5])
+        self.assertEqual(touching['iou'],0)
+        narrow=geometry_observation([.3,.2,5e-17,.5],[.30000000000000004,.2,5e-17,.5])
+        self.assertAlmostEqual(narrow['iou'],1/9)
+
     def test_missing_judgment_is_not_tie(self):
         result=summarize_judgments({'P1':{'brief_id':'X','category':'portrait','ds_side':'left'}},{})
         self.assertEqual(result['unreviewed'],1)
