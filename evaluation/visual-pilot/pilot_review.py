@@ -243,9 +243,12 @@ def _design_target(brief):
         # Compare exact canonical JSON selectors: e.g. link 0 is not false.
         selector=_json_value(target)
         receipts=report['options'][0]['technique_receipts']
-        binding=next((r['status'] for r in receipts if _json_value(
-            {'id':r['id'],'scope':r['scope']})==selector),
-            'not_selected_in_scope')
+        selected=next((r for r in receipts if _json_value(
+            {'id':r['id'],'scope':r['scope']})==selector),None)
+        if selected is None:binding='not_selected_in_scope'
+        else:
+            binding=selected['status']
+            result['study_target_entry_kind']=selected['entry_kind']
     return {**result,'study_target':target,'study_target_binding':binding}
 
 

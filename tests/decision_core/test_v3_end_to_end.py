@@ -145,7 +145,7 @@ class V3EndToEnd(unittest.TestCase):
                          'motion': {'path': [[.1, .1], [.9, .9]], 'interval_s': .1}}],
             'exposure': {'duration_s': .1}}}
         p = self.plan(motion)
-        self.assertEqual(p['validation']['status'],'valid')
+        self.assertEqual(p['validation']['status'],'conditional')
         notes = {x['code']:x['severity'] for x in p['validation']['issues']}
         self.assertEqual(notes['FREEZE_MOTION_NOTE'],'warning')
         # Matched camera movement has exactly zero relative blur even for a
@@ -157,7 +157,7 @@ class V3EndToEnd(unittest.TestCase):
         tone = {'techniques': ['low-key'], 'relations': {
             'tone': {'curve': [[0,0],[.5,.9],[1,1]]}}}
         p = self.plan(tone)
-        self.assertEqual(p['validation']['status'],'valid')
+        self.assertEqual(p['validation']['status'],'conditional')
         notes = {x['code']:x['severity'] for x in p['validation']['issues']}
         self.assertEqual(notes['TONE_EXPRESSION_NOTE'],'warning')
         self.assertEqual(p['relations']['precision']['finish']['global']['curve'],tone['relations']['tone']['curve'])

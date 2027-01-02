@@ -5,7 +5,7 @@ from ds.visual_relations import relation_catalog
 
 
 def brief():
-    return {'aspect_ratio':'3:2','techniques':['thirds','soft-frontal','analogous'],
+    return {'aspect_ratio':'3:2','techniques':['centered','soft-frontal','analogous'],
             'relations':{
                 'attention_mix':{'area':1,'luminance':2,'contrast':1,'color':1,'sharpness':1,'motion':1},
                 'optics':{'sensor_mm':[36,24],'focal_mm':50,'distance_m':3,'focus_m':3,'f_number':2.8,'circle_mm':.03},
@@ -31,7 +31,8 @@ def brief():
                          {'from':'P','to':'B','kind':'separates'}],
                 'lights':[{'id':'K','role':'key','azimuth_deg':0,'elevation_deg':30,'angular_size_deg':30,'strength':1,
                            'effects':[{'region':'P','kind':'specular','direct':False,
-                                       'path':[{'region':'B','interaction':'reflection','factor':.6}], 'strength':.5}]}]
+                                       'path':[{'region':'B','interaction':'reflection','factor':.6}], 'strength':.5},
+                                      {'region':'P','kind':'diffuse','direct':True,'strength':.7}]}]
             }}
 
 
@@ -44,7 +45,7 @@ class TenAxisPrecision(unittest.TestCase):
 
     def test_joint_ten_axes(self):
         p,x=self.get()
-        self.assertEqual(set(x),{'hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion'})
+        self.assertEqual(set(x),{'hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion','layout'})
         self.assertGreater(x['hierarchy']['P']['weighted_target'],x['hierarchy']['B']['weighted_target'])
         self.assertGreater(x['composition'][0]['length_frame_widths'],0)
         self.assertEqual(x['space']['B']['distance_relative_to_primary'],4)
@@ -180,8 +181,12 @@ class TenAxisPrecision(unittest.TestCase):
             b=brief();b['aspect_ratio']=aspect
             b['techniques'] += [medium,focus]
             b['relations']['optics']['focal_mm']=focal
-            p,x=self.get(b,'conditional' if medium in {'watercolor','linework','flat-graphic'} else 'valid')
-            self.assertEqual(len(x),10)
+            p,x=self.get(b,'conditional' if focus=='deep-focus' or medium=='linework' else 'valid')
+            if focus=='deep-focus':
+                self.assertFalse(x['focus']['B']['within_circle_target'])
+                self.assertEqual(next(r['status'] for r in p['technique_receipts'] if r['id']==focus),'conditional')
+            self.assertEqual(p['author_brief'],b)
+            self.assertEqual(len(x),11)
             self.assertEqual(p['decisions']['composition']['aspect_ratio'],aspect)
             self.assertTrue(p['decisions']['composition']['no_crop'])
             self.assertIn(medium,p['decisions']['finish']['techniques'])

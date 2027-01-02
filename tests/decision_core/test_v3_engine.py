@@ -106,7 +106,7 @@ class V3EngineTest(unittest.TestCase):
         brief={'techniques':['freeze'],'relations':{'exposure':{'duration_s':1},
                'regions':[{'id':'a','role':'primary','motion':{'path':[[.2,.2],[.8,.8],[.2,.2]],'interval_s':1}}]}}
         p=self.plan(brief)
-        self.assertEqual(p['technique_receipts'][0]['status'],'bound')
+        self.assertEqual(p['technique_receipts'][0]['status'],'conditional')
         self.assertEqual(p['relations']['precision']['motion']['a']['displacement'],[0,0])
         self.assertTrue(any(i['code']=='FREEZE_MOTION_NOTE' for i in p['validation']['issues']))
 

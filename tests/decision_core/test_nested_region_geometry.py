@@ -81,7 +81,7 @@ class NestedRegionGeometry(unittest.TestCase):
                 req=brief(geometry,middle)
                 req['techniques']=['thirds']
                 req['relations']['regions'][0]['box']=[origin,.1,width,.8]
-                self.assertEqual(design(req)['status']=='valid',valid)
+                self.assertEqual(design(req)['status'],'conditional' if valid else 'invalid')
             point=[rng.uniform(.1,.9),rng.uniform(.1,.9)]
             for points,valid in (([point]*3,False),([point,[.5,.5]],True)):
                 req={'techniques':['leading-lines'],'relations':{
@@ -148,7 +148,7 @@ class NestedRegionGeometry(unittest.TestCase):
              {'id':'outer','role':'support','box':[.17,.16,.39,.27]},
              {'id':'p','role':'primary','parent':'outer','shape_ratio':6.65}]}}
         r=design(req)
-        self.assertEqual(r['status'],'valid',r)
+        self.assertEqual(r['status'],'conditional',r)
         self.assertEqual(r['options'][0]['decisions']['composition']['anchor'],anchor)
 
     def test_feasible_nested_shape_matrix(self):
@@ -166,5 +166,6 @@ class NestedRegionGeometry(unittest.TestCase):
                 {'id':'detail','role':'support','parent':'main','box':[x-pw/4,y-ph/4,pw/2,ph/2]}]}}
             if i%2:request['constraints']={'anchor':[x,y]}
             result=design(request)
-            self.assertEqual(result['status'],'valid',(request,result))
-            self.assertEqual(validate(result['options'][0])['status'],'valid')
+            expected='conditional' if i%2 else 'valid'
+            self.assertEqual(result['status'],expected,(request,result))
+            self.assertEqual(validate(result['options'][0])['status'],expected)

@@ -23,7 +23,8 @@ class SparseAuthorship(unittest.TestCase):
         self.assertEqual(updated['author_brief']['objective'], text)
         self.assertEqual(updated['decisions'], baseline['decisions'])
         self.assertEqual(updated['relations'], baseline['relations'])
-        self.assertEqual(validate_report(result)['status'], 'valid')
+        self.assertEqual(validate_report(result)['status'], 'conditional') # grain target without explicit nonzero strength
+        self.assertEqual(updated['decisions']['finish']['grain'],'fine')
         self.assertIn('objective', input_contract())
         self.assertEqual(design({'objective':text})['issues'][0]['code'], 'EXPLICIT_SELECTION_REQUIRED')
         for bad in (None, 1, False, {}, [], ' \t '):
@@ -59,27 +60,38 @@ class SparseAuthorship(unittest.TestCase):
                 with self.subTest(technique=technique, pair=pair):
                     result=design(brief(*pair,techniques=(technique,)))
                     self.assertEqual(result['status'],'conditional',result.get('issues'))
+        # A target luminance difference alone is not a spatial band.
         result=design(brief({'hex':'#DDDDDD'},{'hex':'#222222'},techniques=('value-bands',)))
-        self.assertEqual(result['status'],'valid',result.get('issues'))
+        self.assertEqual(result['status'],'conditional',result.get('issues'))
         self.assertGreater(result['options'][0]['relations']['links'][0]['target_luminance_difference'],0)
+        result=design(brief({'hex':'#DDDDDD','area':.6},{'hex':'#222222','area':.4},techniques=('value-bands',)))
+        self.assertEqual(result['status'],'valid',result.get('issues'))
 
     def test_zero_visible_color_area_cannot_witness_a_color_difference(self):
-        for technique in ('value-bands','simultaneous-contrast'):
-            with self.subTest(technique=technique):
-                b=brief({'hex':'#333333','area':0},{'hex':'#888888'},techniques=(technique,))
-                r=design(b)
-                self.assertEqual(r['status'],'conditional')
-                self.assertEqual(r['options'][0]['author_brief'],b)
-                self.assertEqual(r['options'][0]['relations']['palette']['0']['hex'],'#333333')
-                self.assertEqual(validate_report(r)['status'],'conditional')
-                del b['relations']['regions'][0]['color']['area']
-                self.assertEqual(design(b)['status'],'valid')
+        b=brief({'hex':'#333333','area':0},{'hex':'#888888'},techniques=('value-bands',))
+        r=design(b)
+        self.assertEqual(r['status'],'conditional')
+        self.assertEqual(r['options'][0]['author_brief'],b)
+        self.assertEqual(r['options'][0]['relations']['palette']['0']['hex'],'#333333')
+        self.assertEqual(validate_report(r)['status'],'conditional')
+        del b['relations']['regions'][0]['color']['area']
+        self.assertEqual(design(b)['status'],'conditional') # no spatial area support
+        for r in b['relations']['regions']:r['color']['area']=.5
+        self.assertEqual(design(b)['status'],'valid')
 
-    def test_zero_link_coverage_cannot_witness_color_adjacency(self):
-        b=brief({'hex':'#333333'},{'hex':'#888888'},techniques=('simultaneous-contrast',))
+    def test_zero_link_or_color_coverage_cannot_witness_induction(self):
+        b=brief({'hex':'#939393'},{'hex':'#939393'},{'hex':'#FF0000'},{'hex':'#00FFFF'},techniques=('simultaneous-contrast',))
+        # Two actual same-color patches on different backgrounds, not merely
+        # a separates edge between two different target colors.
+        b['relations']['links']=[{'from':'0','to':'2','kind':'color-context'},
+                                {'from':'1','to':'3','kind':'color-context'}]
+        self.assertEqual(design(b)['status'],'valid')
         b['relations']['links'][0]['coverage']=0
         self.assertEqual(design(b)['status'],'conditional')
         del b['relations']['links'][0]['coverage']
+        b['relations']['regions'][0]['color']['area']=0
+        self.assertEqual(design(b)['status'],'conditional')
+        del b['relations']['regions'][0]['color']['area']
         self.assertEqual(design(b)['status'],'valid')
 
     def test_achromatic_applies_only_to_the_final_color_not_material_or_light(self):

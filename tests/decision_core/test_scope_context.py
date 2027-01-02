@@ -233,7 +233,12 @@ class ScopeContext(unittest.TestCase):
         # even without selecting the achromatic technique.
         regs=[reg('P','primary',color=color('#777777')),reg('A',color=color('#00FFFF',area=0)),reg('B')]
         self.assertEqual(receipts(report(techniques[1:],regs)),['conditional'])
-        self.assertEqual(receipts(report([sel('tone-on-tone',{'regions':['P','B']})],regs)),['bound'])
+        # An unknown local final color remains a possible carrier, not a
+        # confirmed same-tone relationship. Two actual grays do support it.
+        local=[sel('tone-on-tone',{'regions':['P','B']})]
+        self.assertEqual(receipts(report(local,regs)),['conditional'])
+        regs[2]['color']=color('#999999')
+        self.assertEqual(receipts(report(local,regs)),['bound'])
 
     def test_dual_focus_requires_connected_distinct_authored_anchors(self):
         regs=[reg('P','primary',anchor=[.2,.2]),reg('A',anchor=[.2,.2]),reg('B',anchor=[.9,.9])]

@@ -17,7 +17,7 @@ def selector(name, kind="frame", ids=()):
 class StudyTargets(unittest.TestCase):
     def setUp(self):
         self.root=Path(self.enterContext(tempfile.TemporaryDirectory()))
-        report=design({"techniques":["film-grain","figure-ground"]})
+        report=design({"techniques":["film-grain","figure-ground"],"relations":{"tone":{"grain":0.3}}})
         self.assertEqual(report["status"],"conditional")
         self.brief={"id":"A","category":"print","brief":"same print","aspect_ratio":"9:16",
                     "ds_design":report,"baseline_design":"professional design","content_equivalent":True,
@@ -37,11 +37,19 @@ class StudyTargets(unittest.TestCase):
         self.dump("freeze.json",pilot._frozen_projection(self.manifest))
         rows=self.rows()
         self.assertTrue(all(r.get("study_target_binding")=="bound" for r in rows))
+        self.assertTrue(all(r.get("study_target_entry_kind")=="mechanism" for r in rows))
         self.assertTrue(all(r["ds_replay_status"]=="conditional" and r["frozen_matches"] for r in rows))
         self.brief["study_target"]=selector("figure-ground")
         rows=self.rows()
         self.assertTrue(all(r.get("study_target_binding")=="conditional" for r in rows))
         self.assertTrue(all(r["content_reviewed"] and not r["frozen_matches"] for r in rows))
+
+    def test_parameter_target_is_distinct_from_mechanism(self):
+        self.brief["ds_design"]=design({"techniques":["high-angle"]})
+        self.brief["study_target"]=selector("high-angle")
+        self.dump("freeze.json",pilot._frozen_projection(self.manifest))
+        self.assertTrue(all(r.get("study_target_entry_kind")=="parameter" for r in self.rows()))
+        self.assertTrue(all(r.get("study_target_binding")=="bound" for r in self.rows()))
 
     def test_wrong_scope_and_tampered_receipt_cannot_establish_binding(self):
         self.brief["study_target"]=selector("film-grain","region",["unbound"])

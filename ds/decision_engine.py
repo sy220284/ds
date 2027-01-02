@@ -6,24 +6,35 @@ import math
 from typing import Any
 
 from .decision_catalog import AXES, BY_ID, FEATURES, uses_for
-from .design_geometry import issue, number, vector, ratio, equal, box_violation, guides, physical_direction, interior_point
-from .visual_relations import bind_scene, resolve_scene, _contains, side_light_azimuth, color_target_active
-from .composition_evidence import composition_evidence, directed_path_witness
-from .relation_scope import scope_slice, link_applies
-from .visual_precision import surface_supports, occlusion_active, exposure_tracks, track_length, track_moves, parallax_tracks
+from .design_geometry import issue, number, vector, ratio, equal, box_violation, guides, physical_direction
+from .visual_relations import bind_scene, resolve_scene, _contains, side_light_azimuth
+from .composition_evidence import composition_evidence, directed_path_witness, path_points, frame_boundary_witness
+from .advanced_perception import perceptual_mechanism, depth_order
+from .advanced_layout import LAYOUT_MECHANISMS, layout_bound, layout_record, resolve_layout
+from .relation_geometry import known_anchors
+from .relation_scope import scope_slice, link_applies, color_scope_regions
+from .color_math import active_color_has_hue
+from .color_evidence import COLOR_EVIDENCE_IDS, CHROMATIC_ROLES, CHROMATIC_HUE_RELATIONS, hue_carrier_count as _color_carrier_count, color_evidence, color_reference_evidence, color_confirmed
+from .advanced_optics import NEW_PROJECTIONS, NEW_WITNESSES, optical_witness, vertical_correction_witness, vanishing_witness, reflection_witness, isometric_witness, camera_goal_witness
+from .focus_evidence import FOCUS_GOALS, focal_goal_witness
+from .finish_motion import finish_evidence, motion_evidence, continuous_motion_witness
+from .light_surface_mechanisms import advanced_witness, reachable_incidence, illumination_supported
+from .lighting_evidence import lighting_witness
+from .visual_precision import surface_supports, visible_texture, occlusion_active, exposure_tracks, track_moves, parallax_tracks
+from .texture_evidence import texture_witness
 
 SCHEMA_VERSION = 3
 FRAMINGS = ('close','medium','full','environment','wide')
 BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','relations'}
 CHOICES = {
-    'priority': {'dominant','balanced','environment'},
+    'priority': {'dominant','balanced','environment','polycentric','distributed'},
     'negative_space': {'left','right','top','bottom','balanced'},
     'camera_height': {'eye-level','low','high','subject-mid','ground','overhead','custom'},
-    'projection': {'perspective','orthographic','isometric','oblique','fisheye'},
+    'projection': {'perspective','orthographic','isometric','oblique','fisheye'}|NEW_PROJECTIONS,
     'focus': {'selective','deep','layered','tilted-plane','edge','macro','near','split'},
     'quality': {'soft','medium','hard','diffuse'}, 'fill': {'none','low','moderate','high'},
     'color_mode': {'color','achromatic'},
-    'color_relationship': {'achromatic','analogous','complementary','split-complement','triadic','tone-on-tone','accent','warm-cool','neutral','simultaneous','value-bands'},
+    'color_relationship': {'achromatic','analogous','complementary','split-complement','triadic','tetradic','tone-on-tone','accent','warm-cool','neutral','simultaneous','value-bands'},
     'temperature': {'cool','warm','neutral','mixed'},
     'medium': {'photography','graphic','painting','illustration','cg'},
     'tonal_curve': {'natural','cinematic','low-key','high-key','filmic','flat','ink','wash','painterly','graphic','print'},
@@ -163,7 +174,6 @@ def _compatible_region(region, requirements, evidence):
     if 'diffuse_surface' in requirements or evidence=='diffuse':
         return surface_supports(surface,'diffuse_surface')
     if evidence=='motion':return bool(region.get('motion'))
-    if evidence=='face_light':return False # Never infer anatomical content from region ID.
     return True
 
 
@@ -190,8 +200,8 @@ def _infer_scope(identity, uses, facts):
         # Only explicit light data, and no implicit assignment of a supporting
         # source to be the key. Candidate filtering uses actual declared roles.
         light_roles={'raking':{'key','fill','rim','practical'},'shadow':{'key','fill','rim','practical'},
-                     'scattering':{'key','fill','rim','practical'},'face_light':set(),
-                     'reflection_fill':{'fill'},'specular':{'key','fill','rim','practical'}}
+                     'scattering':{'key','fill','rim','practical'},
+                     'specular':{'key','fill','rim','practical'}}
         roles=light_roles.get(evidence)
         possible.extend({'kind':'light','ids':[rid]} for rid,r in facts.lights.items()
                         if r.get('strength')!=0 and (roles is None or r.get('role') in roles))
@@ -248,18 +258,11 @@ def _scoped(row,facts,graph):
     return regions,coords,links,surfaces,illumination,light_ids
 
 
-def _path_points(link,coords):
-    if link.get('points'):return link['points']
-    endpoints=[coords[k]['anchor'] if k in coords and coords[k].get('anchor_source')=='author' else None for k in (link['from'],link['to'])]
-    return endpoints if all(p is not None for p in endpoints) else []
-
-
 def _separation_witnessed(row,facts,graph,role):
     """Use the selected figure and its declared neighbors, not an unrelated lamp."""
     ids,indexed,_=scope_slice(facts,row,graph['links'],neighbors=('separates',))
     if row['scope']['kind']=='frame' and role!='separation':
         ids={rid for rid,r in graph['regions'].items() if r['role']=='primary'}
-    shared_value_edge=False;stronger_neighbor=False
     for _,l in indexed:
         if l['kind']!='separates' or l.get('coverage')==0:continue
         a,b=l['from'],l['to'];pair={a,b}
@@ -268,42 +271,43 @@ def _separation_witnessed(row,facts,graph,role):
         if role=='separation' and cue['channels']:return True
         for rid in pair&ids:
             if role=='silhouette' and 'value' in cue['channels'] and (delta if rid==a else -delta)<0:return True
-            if role=='salience_contrast':
-                stronger=cue['stronger_local_contrast_region']
-                if rid==stronger or rid in cue['differential_rim_sources']:return True
-                stronger_neighbor |= stronger is not None
-                shared_value_edge |= 'value' in cue['channels']
-    # A shared edge cannot outweigh an explicit contrast advantage of a
-    # neighbor. Keep a directed cue independent of shared edge differences.
-    return shared_value_edge and not stronger_neighbor
+    return False
 
 
-def _mechanism(evidence,row,facts,graph):
+def _mechanism(evidence,row,facts,graph,selections=()):
+    if evidence in NEW_WITNESSES:return optical_witness(evidence,row,facts,graph)
+    if evidence.startswith('finish:'):return finish_evidence(evidence[7:],facts,graph,row)
+    if evidence.startswith('motion:'):return motion_evidence(evidence[7:],facts,graph,row,selections)
+    perceptual=perceptual_mechanism(evidence,row,facts,graph)
+    if perceptual is not None:return perceptual
+    if row['id'] in LAYOUT_MECHANISMS:return layout_bound(row,graph)
     if evidence=='silhouette':return _separation_witnessed(row,facts,graph,'silhouette')
     regions,coords,links,surfaces,illumination,light_ids=_scoped(row,facts,graph)
+    texture=texture_witness(evidence,row,facts,graph,regions,surfaces,illumination)
+    if texture is not None:return texture
+    lighting=lighting_witness(evidence,row,facts,graph,regions,illumination,light_ids)
+    if lighting is not None:return lighting
+    advanced=advanced_witness(evidence,row,facts,graph,regions,illumination,light_ids)
+    if advanced is not None:return advanced
+    specific=composition_evidence(row['id'],row['scope']['kind'],coords,links,facts,graph['geometry']['canvas_aspect'])
+    if specific is not None:return specific
     paths=[l for l in links if l['kind']=='leads-to' and l.get('coverage')!=0]
-    points=[_path_points(l,coords) for l in paths]
-    anchors=list(dict.fromkeys(tuple(r['anchor']) for r in coords.values() if r.get('anchor_source')=='author' and r.get('anchor') is not None))
+    anchors=known_anchors(coords)
+    points=[path_points(l,anchors) for l in paths]
     precision=graph.get('precision',{})
     space={rid:v for rid,v in precision.get('space',{}).items() if rid in regions}
     distances={v.get('distance_m') for v in space.values()}-{None}
     layers={r.get('layer') for r in coords.values()}-{None}
-    specific=composition_evidence(row['id'],row['scope']['kind'],coords,links)
-    if specific is not None:return specific
-    if evidence in {'v_path','t_path'}:
-        # V requires two angled arms at a shared endpoint; T requires
-        # a through-line plus an intersecting stem. Different directions
-        # alone are not enough to establish the latter topology.
+    if evidence=='v_path':
+        # V requires two angled arms at a shared endpoint.
         aspect=graph['geometry']['canvas_aspect']
         segments=[(a,b,physical_direction(a,b,aspect)) for p in points for a,b in zip(p,p[1:]) if a!=b]
         for a,b,u in segments:
             for c,d,v in segments:
-                if evidence=='v_path' and ((a==c) or (a==d) or (b==c) or (b==d)):
+                if a==c or a==d or b==c or b==d:
                     if abs(u[0]*v[1]-u[1]*v[0])>1e-8 and all((*u,*v)):return True
-                if evidence=='t_path' and abs(u[0]*v[0]+u[1]*v[1])<=.25:
-                    if any(interior_point(a,b,p) for p in (c,d)):return True
         return False
-    if evidence in {'c_curve','z_path','l_path','lead_path'}:
+    if evidence in {'c_curve','l_path','lead_path'}:
         for link,p in zip(paths,points):
             if evidence=='lead_path' and directed_path_witness('leading-lines',p):
                 target=coords.get(link['to'],{})
@@ -313,67 +317,25 @@ def _mechanism(evidence,row,facts,graph):
                 return True
             if evidence=='c_curve' and directed_path_witness('c-curve',p):return True
             segments=[physical_direction(a,b,graph['geometry']['canvas_aspect']) for a,b in zip(p,p[1:]) if a!=b]
-            if evidence=='z_path' and len(segments)>=3:
-                for a,b,c in zip(segments,segments[1:],segments[2:]):
-                    if (abs(a[1])<abs(a[0])*.25 and abs(c[1])<abs(c[0])*.25 and
-                        a[0]*c[0]>0 and a[0]*b[0]<0 and abs(b[1])>0):return True
             if evidence=='l_path' and any(abs(a[0]*b[0]+a[1]*b[1])<=.25 for a,b in zip(segments,segments[1:])):return True
         return False
     if evidence=='frame_boundary':
-        return any(l['kind']=='frames' and l.get('coverage',1)>0 and any(p.get('geometry',{}).get('target_box_coverage',0)>0 for p in precision.get('composition',[]) if (p['from'],p['to'])==(l['from'],l['to'])) for l in links)
-    if evidence in {'repetition','isolation','rhythm_break'}:
-        repeated={r for l in links if l['kind']=='repeats' and l.get('coverage')!=0 for r in (l['from'],l['to'])}
-        if evidence=='repetition':return bool(repeated)
-        # Outlier size is observable only among a declared repeated group,
-        # and only when at least two repeat units share a known size.
-        sizes=[tuple(coords[r]['box'][2:]) for r in repeated if r in coords and coords[r].get('box')]
-        return len(sizes)>=3 and len(set(sizes))>=2 and any(sizes.count(x)==1 for x in sizes) and any(sizes.count(x)>=2 for x in sizes)
+        return frame_boundary_witness(facts,coords,links,precision.get('composition',[]))
 
     if evidence=='overlap':return any(occlusion_active(l) for l in links)
-    if evidence=='grid':
-        xs={p[0] for p in anchors};ys={p[1] for p in anchors}
-        return len(xs)>=2 and len(ys)>=2 and len(anchors)==len(xs)*len(ys)
-    if evidence=='dual_focus':
-        # A third, unrelated anchor cannot rescue a degenerate route.
-        # A real return path may close at its starting point; it still
-        # needs two distinct addressed read points and nonzero geometry.
-        for link,path in zip(paths,points):
-            a,b=(coords[rid] for rid in (link['from'],link['to']))
-            if (a['anchor_source']==b['anchor_source']=='author'
-                    and a['anchor'] is not None and b['anchor'] is not None
-                    and a['anchor']!=b['anchor']
-                    and any(p!=path[0] for p in path[1:])):
-                return True
-        return False
     if evidence=='depth_layers':return len(distances)>=2 or len(layers)>=2
-    def ordered_depth(a,b):
-        da,db=facts.axis_distances[a],facts.axis_distances[b]
-        if da is not None and db is not None:return da<db
-        la,lb=graph['regions'][a]['layer'],graph['regions'][b]['layer']
-        return la in {'near','mid','far'} and lb in {'near','mid','far'} and ('near','mid','far').index(la)<('near','mid','far').index(lb)
+    def ordered_depth(a,b):return depth_order(a,b,facts,graph)==-1
     def pairs():
         return ((a,b) for a in space for b in space if a!=b and ordered_depth(a,b))
     if evidence=='air_perspective':
-        return any(any(k in space[a] and k in space[b] and space[b][k]<space[a][k] for k in ('contrast_retention','saturation_retention','detail_retention')) or ('haze' in space[a] and 'haze' in space[b] and space[b]['haze']>space[a]['haze']) for a,b in pairs())
-    if evidence in {'high_distance','level_distance','deep_distance','near_far'}:
-        if evidence=='near_far':return any(coords[a].get('anchor_source')=='author' and coords[b].get('anchor_source')=='author' and coords[a]['anchor']!=coords[b]['anchor'] for a,b in pairs())
-        if evidence=='deep_distance':return any(occlusion_active(l) and l['from'] in space and l['to'] in space and ordered_depth(l['from'],l['to']) for l in links)
-        for l,p in zip(paths,points):
-            if l['from'] not in space or l['to'] not in space or not (ordered_depth(l['from'],l['to']) or ordered_depth(l['to'],l['from'])) or len(p)<2:continue
-            dx=abs(p[-1][0]-p[0][0]);dy=abs(p[-1][1]-p[0][1])/(graph['geometry']['canvas_aspect'])
-            if evidence=='high_distance' and dy>dx:return True
-            if evidence=='level_distance' and dx>dy:return True
-        return False
-    if evidence=='near_focus':
-        if row['scope']['kind']=='frame':return any(coords[a].get('layer')=='near' for a,b in pairs())
-        # The selected near region can compare with an explicitly related
-        # counterpart or a sibling, not an arbitrary distant micro-detail.
-        peers={r for a in regions for r,peer in facts.regions.items()
-               if a!=r and peer.get('parent')==regions[a].get('parent')}
-        for l in graph['links']:
-            if l.get('coverage')!=0 and {l['from'],l['to']}&regions.keys():
-                peers.update((l['from'],l['to']))
-        return any(coords[a]['layer']=='near' and a!=b and ordered_depth(a,b) for a in regions for b in peers)
+        decreases=False
+        for a,b in pairs():
+            for k,sign in (('contrast_retention',1),('saturation_retention',1),('detail_retention',1),('haze',-1)):
+                if k not in space[a] or k not in space[b]:continue
+                change=sign*(space[a][k]-space[b][k])
+                if change<0:return False
+                decreases |= change>0
+        return decreases
     if evidence=='view_angle':
         camera=precision['camera']
         actual=camera.get('diagonal_equivalent_mm')
@@ -385,9 +347,11 @@ def _mechanism(evidence,row,facts,graph):
                           for i in ('wide-perspective','normal-perspective','telephoto'))
         return {'wide-perspective':focal<normal,'normal-perspective':wide<focal<tele,
                 'telephoto':focal>normal}[row['id']]
-    if evidence=='telephoto_distance':return False # Relative camera-distance comparison is unbound without a second view.
-    if evidence=='vertical_correction':return bool(facts.optics.get('shift_mm')) and any(facts.optics['shift_mm'])
+    if evidence=='telephoto_distance':return any(r['compression_in_base'] for r in precision['camera'].get('view_comparisons',[]))
+    if evidence=='vertical_correction':return vertical_correction_witness(facts,graph)
     if evidence in {'one_point','two_point','three_point'}:
+        known=vanishing_witness(evidence,facts,graph,links)
+        if known is not None:return known
         # A declared converging set of straight routes to distinct anchors
         # provides a design structure, not a measured vanishing-point fit.
         converging={}
@@ -399,110 +363,36 @@ def _mechanism(evidence,row,facts,graph):
         return count=={'one_point':1,'two_point':2,'three_point':3}[evidence]
 
 
-    if evidence=='scale_depth':
-        def decreases(a,b):
-            # Compare actual visual extent in ordered depth, never the mere
-            # fact of differently sized boxes. If both dimensions are known,
-            # contradictory scale evidence remains conditional.
-            near,far=coords[a].get('box'),coords[b].get('box')
-            if near is not None and far is not None:
-                return all(far[i]<=near[i] for i in (2,3)) and any(far[i]<near[i] for i in (2,3))
-            na,fb=space[a].get('projected_extent_mm'),space[b].get('projected_extent_mm')
-            return na is not None and fb is not None and fb<na
-        return any(decreases(a,b) for a,b in pairs())
     if evidence=='texture_depth':
         texture=precision.get('texture',{})
-        periods={rid:texture.get(rid,{}).get('projected_period_mm') for rid in space}
         decreasing=False
         for near,far in pairs():
-            a,b=periods[near],periods[far]
+            if any(texture[rid].get('texture_contrast')==0 or not visible_texture(texture[rid]) for rid in (near,far)):continue
+            # Explicit apparent frame periods have authority when both are
+            # supplied; physical and image-space units are never mixed.
+            a,b=(texture[rid].get('texture_period_frame') for rid in (near,far))
+            if a is None and b is None:
+                a,b=(texture[rid].get('projected_period_mm') for rid in (near,far))
             if a is None or b is None:continue
             if b>a:return False
             decreasing |= a>b
         return decreasing
-    if evidence=='visual_plane':
-        normal=facts.optics.get('focus_plane_normal')
-        return bool(normal and any(normal[:2]) and normal[2]!=0 and
-                    any(rid in regions and f.get('focus_distance_m') is not None for rid,f in precision['focus'].items()))
-    if evidence=='split_focus':
-        rows=[f for rid,f in precision.get('focus',{}).items() if rid in regions]
-        return len({f['focus_distance_m'] for f in rows if f.get('plane_index') is not None and f.get('distance_m') is not None and f.get('focus_distance_m') is not None})>=2
-    if evidence in {'face_light','shadow','scattering','reflection','reflection_fill','specular','raking','transmission','diffuse','micro_relief','spot_shape','split_light'}:
-        effects=[e for values in illumination.values() for e in values if e.get('active') is True]
-        if evidence=='shadow':
-            return any(s['light'] in light_ids and s['blocker'] in regions and s['receiver'] in regions and s.get('light_vector') is not None and s.get('active') is True for s in graph.get('shadows',[]))
-        if evidence=='reflection':return any(l['kind']=='mirror' and l.get('coverage')!=0 and surfaces.get(l['from'],{}).get('reflectance')=='mirror' for l in links)
-        if evidence=='reflection_fill':
-            kind=row['scope']['kind']
-            addressed=set(row['scope']['ids']) if kind=='region' else set(regions)
-            if kind=='link' and facts.links[row['scope']['ids'][0]].get('coverage')==0:return False
-            for rid,entries in graph['illumination'].items():
-                for e in entries:
-                    if e['role']!='fill' or not e['active'] or e['source'] not in light_ids:continue
-                    for hop in e['path']:
-                        if hop['interaction']!='reflection':continue
-                        actor=hop['region']
-                        if kind=='light' or kind=='region' and (actor in addressed or rid in addressed) or kind=='link' and {actor,rid}==addressed:return True
-            return False
+    if evidence in {'scattering','reflection','specular','diffuse','spot_shape'}:
+        effects=[e for values in illumination.values() for e in values if illumination_supported(e)]
+        if evidence=='reflection':return reflection_witness(row,facts,graph)
         if evidence=='scattering':
             return facts.available.get('scattering_medium') is True and any(e.get('vector') is not None and any(p['interaction']=='scattering' and p.get('factor',1)>0 for p in e.get('path',[])) for e in effects)
-        if evidence=='split_light':
-            direct=[(rid,e) for rid,es in illumination.items() for e in es
-                    if e['kind']=='diffuse' and e.get('incidence_cosine') is not None]
-            lit=[(rid,e['source']) for rid,e in direct if e['active'] and e['incidence_cosine']>0]
-            # A known back-facing zero contribution is exactly the dark
-            # side of a divided light, not an absent geometric witness.
-            dark=[(rid,e['source']) for rid,e in direct if e['incidence_cosine']<=0 and
-                  (e['incidence_cosine']==0 and e['active'] or e['effect_strength']==0 or e['coverage']==0)]
-            return any(a!=b and u==v for a,u in lit for b,v in dark)
         if evidence=='spot_shape':
-            return any(e.get('coverage') is not None and 0<e['coverage']<1 and e.get('incidence_cosine') is not None and e['incidence_cosine']>0 for e in effects)
-        if evidence in {'specular','transmission','diffuse'}:
-            carrier={'specular':'reflective_surface','transmission':'translucent_surface','diffuse':'diffuse_surface'}[evidence]
-            return any(surface_supports(surfaces[rid],carrier) and e['active'] and e['kind']==evidence and
-                       (evidence=='transmission' or e.get('incidence_cosine') is not None and e['incidence_cosine']>0)
+            return any(e.get('coverage') is not None and 0<e['coverage']<1 and reachable_incidence(e) is not None and reachable_incidence(e)>0 for e in effects)
+        if evidence in {'specular','diffuse'}:
+            carrier={'specular':'reflective_surface','diffuse':'diffuse_surface'}[evidence]
+            return any(surface_supports(surfaces[rid],carrier) and illumination_supported(e) and e['kind']==evidence and
+                       reachable_incidence(e) is not None and reachable_incidence(e)>0
                        for rid,es in illumination.items() for e in es)
-        if evidence in {'raking','micro_relief'}:return any(e.get('incidence_cosine') is not None and 0<e['incidence_cosine']<.3 for rid,es in illumination.items() if surface_supports(surfaces[rid],'texture_surface') for e in es if e['active'])
-        # No geometry representation for anatomy-specific pattern or volumetric
-        # scattering exists. Do not treat a generic bool as proof.
-        return False
-    if evidence=='materials':
-        # Missing values cannot establish contrast across unlike properties:
-        # compare only the same known material dimension.
-        return any(len({surface[k] for surface in surfaces.values() if k in surface})>=2
-                   for k in ('reflectance','transmission','roughness','metallic','transmission_factor','subsurface','anisotropy'))
     if evidence=='texture_surface':return any(surface_supports(s,'texture_surface') for s in surfaces.values())
-    if evidence=='texture_direction':return any(surface_supports(s,'texture_surface') and 'texture_angle_deg' in s for s in surfaces.values())
-    if evidence in {'motion','panning','motion_parallax'}:
-        if evidence=='motion':
-            for rid,m in precision['motion'].items():
-                if rid not in regions:continue
-                if row['id']!='freeze':
-                    tracks=exposure_tracks(m,facts.exposure)
-                    if tracks is not None:
-                        if track_moves(tracks[2]):return True
-                        continue
-                # With unknown exposure/synchronization retain the declared
-                # movement path as intent. Freeze requires movement to freeze,
-                # not movement during the current exposure.
-                if (m.get('length_frame_widths') or 0)>0:return True
-            return False
-        if evidence=='panning':
-            aspect=graph['geometry']['canvas_aspect']
-            for r in regions.values():
-                if r['role']!='primary':continue
-                tracks=exposure_tracks(r.get('motion',{}),facts.exposure)
-                if tracks is not None and track_moves(tracks[1]):
-                    subject,relative=(track_length(tracks[i],aspect) for i in (0,2))
-                    if subject is not None and relative is not None and relative<subject:return True
-            return False
+    if evidence=='motion_parallax':
         return any(parallax_tracks(regions[a].get('motion',{}),regions[b].get('motion',{}),facts.exposure) for a,b in pairs())
 
-    if evidence=='color_adjacency':
-        palette=graph.get('palette',{})
-        return any(l['kind']=='separates' and l.get('coverage')!=0
-                   and color_target_active(palette,l['from']) and color_target_active(palette,l['to'])
-                   and palette[l['from']]['hex'].casefold()!=palette[l['to']]['hex'].casefold() for l in links)
     return False
 
 
@@ -523,10 +413,6 @@ def _lock_decisions(brief,facts):
     return decisions,locks
 
 
-def _color_carrier_count(identity):
-    return 3 if identity in {'triadic','split-complement'} else 2
-
-
 def _color_carriers(facts,selections,palette):
     # Zero area and explicit local gray do not carry chromatic intent.
     # Known neutral rendered colors can support tonal variation, but not
@@ -534,19 +420,24 @@ def _color_carriers(facts,selections,palette):
     active={rid for rid,r in facts.regions.items() if r.get('color',{}).get('area')!=0}
     gray={rid for row in selections if row['id']=='achromatic' and row['scope']['kind']!='frame'
           for rid in row['scope']['ids']} & active
-    tonal=active-gray
-    hue=tonal-{rid for rid,c in palette.items() if c['target_hue_deg'] is None}
-    return (tonal,hue),gray
+    # Explicit gray is still a true tonal carrier, not a chromatic one.
+    hue=active-gray-{rid for rid,c in palette.items() if c['target_hue_deg'] is None}
+    return (active,hue),gray
 
 
 def _chromatic_target(use):
-    return use.role in {'hue_relationship','temperature_contrast'} or use.targets.get('saturation',0)>0
+    return (use.role in CHROMATIC_ROLES or use.targets.get('relationship') in CHROMATIC_HUE_RELATIONS
+            or use.targets.get('saturation',0)>BY_ID['neutral'].uses[0].targets['saturation'])
 
 
 def _apply_targets(selections,problems,decisions,locks,facts):
     claimed={}
     ambiguous=set()
     gray_frame=any(r['id']=='achromatic' and r['scope']['kind']=='frame' for r in selections)
+    gray_lock=(locks.get(('color','mode'))=='achromatic' or locks.get(('color','relationship'))=='achromatic'
+               or locks.get(('color','saturation'))==0)
+    active_chromatic={rid for rid,r in facts.regions.items() if active_color_has_hue(r.get('color',{}))} if gray_frame or gray_lock else set()
+    local_gray={rid for row in selections if row['id']=='achromatic' and row['scope']['kind']=='region' for rid in row['scope']['ids']}
     for row in selections:
         identity=row['id'];axis=BY_ID[identity].axis;scope=row['scope'];kind=scope['kind']
         decision=decisions[axis];key=_selection_key(row);path='techniques.'+identity
@@ -558,16 +449,26 @@ def _apply_targets(selections,problems,decisions,locks,facts):
             if identity=='side-light' and 'key_azimuth_deg' in target:
                 source=scope['ids'][0] if kind=='light' else facts.key_id
                 target['key_azimuth_deg']=side_light_azimuth(facts,source,target['key_azimuth_deg'],kind=='frame')
-            if axis=='color' and kind!='frame' and _chromatic_target(use):
-                if locks.get(('color','mode'))=='achromatic' or locks.get(('color','relationship'))=='achromatic' or locks.get(('color','saturation'))==0:
-                    problems[key].append(issue('ACHROMATIC_COLOR_CONFLICT',path,'明确全画幅无彩色作者约束与局部彩色目标互斥。'))
-                elif gray_frame:
-                    # A selected gray base, unlike a hard author lock, can
-                    # coexist with explicitly addressed local chromatic intent.
-                    target['mode']='color'
+            # Low saturation is a preference that includes gray. When the
+            # selected scope is already gray, retain zero instead of making
+            # the preference an incompatible nonzero chromatic requirement.
+            if identity=='neutral':
+                gray=(gray_frame or gray_lock) if kind=='frame' else (bool(local_gray & set(scope['ids'])) or
+                      (gray_frame or gray_lock) and not active_chromatic.intersection(scope['ids']))
+                if gray:target['saturation']=0
+            if axis=='color' and kind!='frame' and identity!='achromatic' and (gray_frame or gray_lock):
+                # Some local color responsibilities support either gray or
+                # colored targets. Only explicit active final color facts in
+                # their own scope justify a colored exception in that case.
+                chromatic=_chromatic_target(use) or bool(active_chromatic & color_scope_regions(facts,scope,use.role))
+                if chromatic:
+                    if gray_lock:
+                        problems[key].append(issue('ACHROMATIC_COLOR_CONFLICT',path,'明确全画幅无彩色作者约束与局部彩色目标互斥。'))
+                    else:
+                        target['mode']='color'
             carrier_ids=scope['ids'] if kind!='frame' else [None]
             carrier_kind='region' if kind=='regions' else kind
-            if kind=='regions' and use.role in {'hue_relationship','temperature_contrast'}:
+            if kind=='regions' and use.role in {'hue_relationship','temperature_contrast','priority'}:
                 # A relation belongs to the entire unordered group, rather
                 # than to every endpoint independently.
                 carrier_kind='regions'
@@ -606,46 +507,25 @@ def _apply_targets(selections,problems,decisions,locks,facts):
     return decisions
 
 
-def _local_domain(rid,coords):
-    parent=coords[rid]['parent']
-    if parent is None:return [0,0,1,1]
-    while parent is not None:
-        r=coords[parent]
-        if r['box'] is not None:return r['box']
-        parent=r['parent']
-    return None
-
-
-def _local_anchor(rid,coords):
-    point=coords[rid]['anchor'];domain=_local_domain(rid,coords)
-    if point is None or domain is None:return None
-    return [(point[i]-domain[i])/domain[i+2] for i in (0,1)]
-
-
 def _semantic_issues(decisions,selections,facts,graph,chromatic,gray_local):
     issues=[]
-    comp=decisions['composition'];camera=decisions['camera'];color=decisions['color'];light=decisions['lighting']
+    camera=decisions['camera'];color=decisions['color'];light=decisions['lighting']
     ids={r['id'] for r in selections if r['scope']['kind']=='frame'}
-    anchor=comp.get('anchor')
-    if anchor is not None and 'centered' in ids and not equal(anchor[0],.5):
-        issues.append(issue('COMPOSITION_ANCHOR_NOTE','composition.anchor','偏离中心轴，保留作者有意偏位并核对配重。','warning'))
-    if anchor is not None and 'thirds' in ids and min(abs(anchor[0]-1/3),abs(anchor[0]-2/3))>.07:
-        issues.append(issue('THIRDS_ALIGNMENT_NOTE','composition.anchor','主锚点偏离三分参照；保留作者设计。','warning'))
     for row in selections:
-        if row['scope']['kind']!='region' or row['id'] not in {'centered','thirds'}:continue
-        if not row['scope']['ids']:continue
-        rid=row['scope']['ids'][0]
-        local=_local_anchor(rid,graph['regions'])
-        if local is not None:
-            if row['id']=='centered' and not equal(local[0],.5):
-                issues.append(issue('COMPOSITION_ANCHOR_NOTE','relations.regions.'+rid+'.anchor','局部锚点偏离所属容器中轴，保留作者有意偏位。','warning'))
-            elif row['id']=='thirds' and min(abs(local[0]-1/3),abs(local[0]-2/3))>.07:
-                issues.append(issue('THIRDS_ALIGNMENT_NOTE','relations.regions.'+rid+'.anchor','局部锚点偏离所属容器三分参照，保留作者设计。','warning'))
+        identity=row['id']
+        if identity not in {'centered','thirds','golden-ratio','five-grid'}:continue
+        measurement=layout_record(row,graph)
+        if measurement and measurement.get('anchor_basis')=='author' and 'aligned_axes' not in measurement:
+            kind=row['scope']['kind']
+            path='composition.anchor' if kind=='frame' else 'relations.regions.'+row['scope']['ids'][0]+'.anchor'
+            code='COMPOSITION_ANCHOR_NOTE' if identity=='centered' else 'THIRDS_ALIGNMENT_NOTE' if identity=='thirds' else 'COMPOSITION_GUIDE_NOTE'
+            issues.append(issue(code,path,'明确锚点偏离选定数学引导线；保留作者有意偏位，不替换坐标。','warning'))
     if (camera.get('projection') in {'orthographic','oblique','isometric'} and camera.get('focal_mm') is not None):
         issues.append(issue('PROJECTION_FOCAL_CONFLICT','camera','非透视投影与等效视角焦距目标不相容。'))
-    gray=color.get('mode')=='achromatic' or color.get('relationship')=='achromatic'
-    hue_relation=color.get('relationship') in {'analogous','complementary','split-complement','triadic','tone-on-tone','warm-cool'}
-    if (gray and (hue_relation or 'warm-cool' in ids or color.get('saturation',0)>0) or
+    gray=color.get('mode')=='achromatic' or color.get('relationship')=='achromatic' or facts.constraints.get('saturation')==0
+    hue_relation=color.get('relationship') in CHROMATIC_HUE_RELATIONS
+    chromatic_frame=any(BY_ID[identity].axis=='color' and any(_chromatic_target(use) for use in uses_for(identity)) for identity in ids)
+    if (gray and (hue_relation or chromatic_frame or color.get('saturation',0)>0) or
         color.get('mode')=='color' and color.get('relationship')=='achromatic'):
         issues.append(issue('ACHROMATIC_COLOR_CONFLICT','color','无色相灰阶与明确彩色关系或非零彩度互斥。'))
     primary=next((rid for rid,r in facts.regions.items() if r['role']=='primary'),None)
@@ -665,8 +545,11 @@ def _semantic_issues(decisions,selections,facts,graph,chromatic,gray_local):
         if identity=='freeze':
             for rid,m in precision.get('motion',{}).items():
                 if rid not in ids:continue
-                tracks=exposure_tracks(m,facts.exposure,known_part=True)
-                if (tracks is not None and track_moves(tracks[2])) or m.get('blur',0)>0:
+                if 'sampling' in facts.exposure:moving=continuous_motion_witness(facts,rid)
+                else:
+                    tracks=exposure_tracks(m,facts.exposure,known_part=True)
+                    moving=tracks is not None and track_moves(tracks[2])
+                if moving or m.get('blur',0)>0:
                     issues.append(issue('FREEZE_MOTION_NOTE','relations.regions.'+rid+'.motion','凝固目标与明确时间积分位移或模糊目标并存；保留有意的动感表达。','warning'))
         if identity in {'low-key','high-key'}:
             direction=1 if identity=='low-key' else -1
@@ -678,7 +561,7 @@ def _semantic_issues(decisions,selections,facts,graph,chromatic,gray_local):
     # Scope-specific chromatic intent may use the other members of a group;
     # neutral members are not required to become chromatic themselves.
     for row in selections:
-        if not any(u.role in {'hue_relationship','temperature_contrast'} for u in uses_for(row['id'])):continue
+        if not any(u.role in {'hue_relationship','temperature_contrast'} and _chromatic_target(u) for u in uses_for(row['id'])):continue
         scope=row['scope'];members=set(scope['ids'])
         if (scope['kind']=='regions' and members&gray_local
                 and len(members&chromatic)<_color_carrier_count(row['id'])):
@@ -687,61 +570,15 @@ def _semantic_issues(decisions,selections,facts,graph,chromatic,gray_local):
 
 
 def _intent_witnessed(use,row,facts,graph,color_carriers):
-    role=use.role;kind=row['scope']['kind'];ids=row['scope']['ids']
-    if role in {'hue_relationship','temperature_contrast'}:
-        # Still allow a pure frame-level palette intention with no complete
-        # authored palette. Explicit region groups require real addressed
-        # carriers; known identical color targets cannot establish two hues.
-        needed=_color_carrier_count(row['id'])
-        members=ids if kind=='regions' else facts.regions
-        tonal,hue=color_carriers
-        carriers=tonal if row['id']=='tone-on-tone' else hue
-        effective=[rid for rid in members if rid in carriers]
-        if kind=='regions' and len(effective)<needed:return False
-        palette=graph['palette']
-        if row['id']!='tone-on-tone' and len(effective)>=needed and all(rid in palette for rid in effective):
-            known={palette[rid]['target_hue_deg'] for rid in effective if color_target_active(palette,rid)}-{None}
-            if len(known)<needed:return False
+    role=use.role
+    if row['id']=='isometric' and role=='projection':return isometric_witness(facts,graph)
     if use.targets:return True
-    if role in {'separation','salience_contrast'}:
+    if role=='separation':
         return _separation_witnessed(row,facts,graph,role)
-    region_ids,indexed,light_ids=scope_slice(facts,row,graph['links'])
-    coords=graph['regions'];regions=facts.regions
-    if role=='anchor':
-        return graph['geometry']['anchor'] is not None if kind=='frame' else _local_anchor(ids[0],coords) is not None
-    if row['id'] in {'diagonal','dynamic-symmetry','harmonious-triangle'}:
-        return graph['geometry']['anchor'] is not None # mathematical guides emitted only with an anchor
-    if role=='balance':
-        measured=graph['precision']['composition']
-        if any(l['kind']=='balances' and l.get('coverage')!=0 and 'balance_center' in measured[i].get('geometry',{}) for i,l in indexed):
-            return True
-        # The explicit region group itself identifies a pairing; no second
-        # authored link is required to make existing weights and anchors usable.
-        if kind=='regions' and len(region_ids)>=2:
-            parents={regions[rid].get('parent') for rid in region_ids}
-            return len(parents)==1 and all('weight' in regions[rid] and coords[rid]['anchor_source']=='author' and
-                coords[rid]['anchor'] is not None and _local_domain(rid,coords) is not None for rid in region_ids)
-        return False
-    if role in {'space_balance','space','space_rhythm'}:
-        if kind=='frame':return graph['geometry']['margins'] is not None
-        return any(coords[rid]['box'] is not None and _local_domain(rid,coords) is not None for rid in region_ids)
-    if role=='accent_distribution':
-        return any(regions[rid].get('color',{}).get('role')=='accent' and regions[rid]['color'].get('area')!=0 for rid in region_ids)
-    if role=='value_distribution':
-        palette=graph['palette']
-        return len({palette[rid]['target_relative_luminance'] for rid in region_ids if color_target_active(palette,rid)})>=2
-    if role in {'edge_clarity','edge_integrity'}:
-        return any(regions[rid].get('focus_detail',{}).get('edge_transition') is not None for rid in region_ids)
-    if role=='line_weight':
-        return any('line_weight' in regions[rid].get('finish',{}) for rid in region_ids)
-    if role=='ambient_quality':
-        return any(lid in light_ids and l['role']=='ambient' and l.get('quality')=='diffuse' and l.get('strength')!=0 for lid,l in facts.lights.items())
-    if role=='subtractive_fill':
-        return kind=='frame' and facts.constraints.get('fill')=='none'
     return False
 
 
-def _technique_receipts(selections,problems,facts,graph,color_carriers):
+def _technique_receipts(selections,problems,facts,graph,color_carriers,decisions):
     receipts=[]
     for row in selections:
         key=_selection_key(row);identity=row['id'];kind=row['scope']['kind'];path='techniques.'+identity
@@ -764,8 +601,13 @@ def _technique_receipts(selections,problems,facts,graph,color_carriers):
                 if kind not in use.scope_kinds:continue
                 if kind=='light' and facts.lights[row['scope']['ids'][0]].get('strength')==0:
                     confirmed=False
+                elif identity in COLOR_EVIDENCE_IDS:
+                    confirmed=color_confirmed(row,graph)
+                elif use.evidence in FOCUS_GOALS:
+                    confirmed=focal_goal_witness(use.evidence,row,facts,graph,decisions['focus'])
                 else:
-                    confirmed=_mechanism(use.evidence,row,facts,graph) if use.evidence else _intent_witnessed(use,row,facts,graph,color_carriers)
+                    camera_goal=camera_goal_witness(identity,use.role,decisions['camera'],facts.optics)
+                    confirmed=camera_goal if camera_goal is not None else (_mechanism(use.evidence,row,facts,graph,selections) if use.evidence else _intent_witnessed(use,row,facts,graph,color_carriers))
                 missing=[r for r in use.requires if r not in facts.available]
                 # Specific mechanism evidence must be scoped. Generic flags
                 # alone cannot prove a geometry/path/light structure.
@@ -776,7 +618,8 @@ def _technique_receipts(selections,problems,facts,graph,color_carriers):
                     own.append(issue('VISUAL_CARRIER_UNCONFIRMED',path,
                                      '需确认已有相容载体：'+ '、'.join(missing)+'。','conditional'))
         status=_status(own)
-        receipts.append({**deepcopy(row),'status':'bound' if status=='valid' else status,
+        receipts.append({**deepcopy(row),'entry_kind':BY_ID[identity].entry_kind,
+                         'status':'bound' if status=='valid' else status,
                          'reason':[deepcopy(i) for i in own]})
     return receipts
 
@@ -797,19 +640,23 @@ def _compile(brief):
     if early:return None,[*issues,*early]
     graph,scene_issues=resolve_scene(facts,decisions,selections)
     issues.extend(scene_issues)
+    layout=resolve_layout(facts,graph,selections,decisions)
+    if layout:graph['precision']['layout']=layout
     color_carriers,gray_local=_color_carriers(facts,selections,graph['palette'])
-    issues.extend(_semantic_issues(decisions,selections,facts,graph,color_carriers[0],gray_local))
+    graph['color_evidence']=color_evidence(facts,graph,selections,color_carriers,decisions['color'])
+    graph['color_reference_evidence']=color_reference_evidence(graph)
+    issues.extend(_semantic_issues(decisions,selections,facts,graph,color_carriers[0]-gray_local,gray_local))
     for (axis,field),value in locks.items():
         if not _same(value,decisions[axis].get(field),field):
             issues.append(issue('AUTHOR_CONSTRAINT_CHANGED',axis+'.'+field,'明确作者视觉约束不得被推导或目标覆盖。'))
     comp=decisions['composition'];anchor=comp.get('anchor')
     if anchor is not None:
         frame_methods=[r['id'] for r in selections if r['scope']['kind']=='frame' and BY_ID[r['id']].axis=='composition']
-        if frame_methods:comp['geometry']=guides(frame_methods,anchor)
+        if frame_methods:comp['geometry']=guides(frame_methods,anchor,graph['geometry']['canvas_aspect'])
     for axis,d in decisions.items():
         d['state']='selected' if d['techniques'] else 'authored' if any((axis,field) in locks for field in d) else 'unselected'
         if axis=='composition' and ('aspect_ratio' in brief or 'framing' in brief) and d['state']=='unselected':d['state']='authored'
-    receipts=_technique_receipts(selections,problems,facts,graph,color_carriers)
+    receipts=_technique_receipts(selections,problems,facts,graph,color_carriers,decisions)
     issues.extend(i for rows in problems.values() for i in rows)
     if _status(issues)=='invalid':return None,issues
     plan={'kind':'aesthetic_decision','schema_version':SCHEMA_VERSION,'id':'decision-1',

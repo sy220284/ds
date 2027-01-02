@@ -46,16 +46,16 @@ class PhysicsRecheck(unittest.TestCase):
     def test_motion_blur_requires_known_exposure_relative_movement_not_future_displacement(self):
         for identity in ('directional-blur','long-exposure'):
             with self.subTest(identity=identity):
-                rs=[reg('P','primary',motion={'path':[[.2,.2],[.2,.2],[.8,.2]],'interval_s':1})]
+                rs=[reg('P','primary',motion={'path':[[.2,.2],[.2,.2],[.8,.2]],'interval_s':1,'trail':'continuous'})]
                 self.assertEqual(receipt(run(identity,rs,exposure={'duration_s':.25})),'conditional')
                 self.assertEqual(receipt(run(identity,rs,exposure={'duration_s':.75})),'bound')
-                self.assertEqual(receipt(run(identity,rs)),'bound') # unknown exposure, retain actual path intent
+                self.assertEqual(receipt(run(identity,rs)),'conditional') # unknown exposure preserves target, not asserted physical effect
                 self.assertEqual(receipt(run('freeze',rs,exposure={'duration_s':.25})),'bound')
 
     def test_motion_blur_uses_synchronized_camera_relative_track(self):
         for identity in ('directional-blur','long-exposure'):
             with self.subTest(identity=identity):
-                rs=[reg('P','primary',motion={'path':[[.125,.25],[.625,.25]],'interval_s':1})]
+                rs=[reg('P','primary',motion={'path':[[.125,.25],[.625,.25]],'interval_s':1,'trail':'continuous'})]
                 exp={'duration_s':1,'interval_s':1,'camera_path':[[0,0],[.5,0]]}
                 self.assertEqual(receipt(run(identity,rs,exposure=exp)),'conditional')
                 exp['camera_path']=[[0,0],[.25,0]]

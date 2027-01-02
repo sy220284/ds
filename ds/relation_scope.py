@@ -8,6 +8,20 @@ def link_applies(identity, link):
     return BY_ID[identity].axis!='composition' or link.get('technique',identity)==identity
 
 
+def color_scope_regions(facts,scope,role):
+    """Color targets and witnesses address the same authored participants."""
+    kind=scope['kind'];ids=scope['ids']
+    if kind=='frame':return set(facts.regions)
+    if kind!='link':return set(ids)
+    links=[facts.links[i] for i in ids]
+    regions={l[k] for l in links for k in ('from','to')}
+    if role=='pictorial_transparency':
+        # Only the chosen pictorial-overlap relation identifies a third
+        # participant. Other local techniques cannot borrow that region.
+        regions.update(l['color_overlap'] for l in links if l['kind']=='color-overlap')
+    return regions
+
+
 def scope_slice(facts, row, links=None, *, neighbors=()):
     """Return addressed region/light IDs and index-preserving links.
 

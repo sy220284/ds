@@ -147,7 +147,8 @@ class PhysicalMechanismTest(unittest.TestCase):
         self.assertIsNone(p['relations']['precision']['focus']['P']['focus_distance_m'])
 
     def test_panning_must_reduce_subject_relative_motion(self):
-        req=brief('panning',[region('P','primary',motion={'path':[[.2,.2],[.8,.2]],'interval_s':1})],
+        req=brief('panning',[region('P','primary',motion={'path':[[.2,.2],[.8,.2]],'interval_s':1}),
+                  region('B',motion={'path':[[.5,.5],[.5,.5]],'interval_s':1})],
                   exposure={'duration_s':1,'interval_s':1,'camera_path':[[0,0],[0,0]]})
         self.result(req,'conditional')
         req['relations']['exposure']['camera_path']=[[0,0],[-.6,0]]
@@ -163,7 +164,7 @@ class PhysicalMechanismTest(unittest.TestCase):
                   exposure={'duration_s':1})
         for camera,expected in ((None,True),([[0,0],[0,0]],True),([[0,0],[.6,0],[0,0]],False)):
             if camera is not None:req['relations']['exposure'].update(camera_path=camera,interval_s=1)
-            p=self.result(req,'bound')
+            p=self.result(req,'conditional' if expected else 'bound')
             self.assertEqual('FREEZE_MOTION_NOTE' in {i['code'] for i in p['validation']['issues']},expected)
 
     def test_motion_parallax_needs_real_observer_and_accepts_stationary_region(self):
@@ -211,8 +212,9 @@ class PhysicalMechanismTest(unittest.TestCase):
     def test_real_small_motion_is_not_floating_point_cancellation(self):
         req=brief('freeze',[region('P','primary',motion={'path':[[0,0],[1e-16,0]],'interval_s':1})],
                   exposure={'duration_s':1})
-        p=self.result(req,'bound')
+        p=self.result(req,'conditional')
         self.assertIn('FREEZE_MOTION_NOTE',{i['code'] for i in p['validation']['issues']})
         req['techniques']=['panning']
+        req['relations']['regions'].append(region('B',motion={'path':[[0,.5],[0,.5]],'interval_s':1}))
         req['relations']['exposure'].update(interval_s=1,camera_path=[[0,0],[5e-17,0]])
         self.result(req,'bound')
