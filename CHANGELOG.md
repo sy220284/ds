@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1 (contextual joint planning)
+
+- Separate feasible bounds from framing preferences for canvas, nested areas and explicit frame links; keep author locks, including intentional full coverage.
+- Resolve local layer, focus and sibling weights coherently; use authored area targets rather than simultaneous nominal ratios. Respect local versus global light scope and actual light direction.
+- Distinguish box extent from mask occupancy; update external transfer protocol and keep the existing three commands, ten axes, no generation and zero runtime dependencies. Recreate prior reports from their original briefs to obtain the new derived decisions.
+
 ## 0.19.0 (explicit geometry and external pixel evidence)
 
 - Measure only known frame, balance and repetition geometry without altering authored inputs, selecting techniques or assigning quality scores.

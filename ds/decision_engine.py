@@ -9,9 +9,9 @@ from copy import deepcopy
 from typing import Any
 from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP
 from .aesthetic_templates import templates
-from .design_geometry import (guides, light_vector, visual_weights, color_weights,
-                              issue, number, vector, ratio, bearing, equal, box_violation)
-from .visual_relations import inspect, fit_primary, resolve
+from .design_geometry import (guides, light_vector,
+                              issue, number, vector, ratio, light_bearing, equal, box_violation)
+from .visual_relations import inspect, fit_primary, resolve, role_distributions
 from .visual_precision import equivalent_focal
 
 OBJECTIVES = ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental')
@@ -124,8 +124,8 @@ def _automatic(axis, identity, constraints, available):
             return 'normal-perspective'
     if axis=='focus' and 'focus' in c:return {x.defaults.get('focus'):x.id for x in BY_ID.values() if x.axis=='focus'}[c['focus']]
     if axis=='lighting' and 'key_azimuth_deg' in c:
-        a=abs(bearing(c['key_azimuth_deg']))
-        return 'soft-frontal' if a<25 else 'side-light' if a<=110 else 'rim-light'
+        a=light_bearing(c['key_azimuth_deg'],c.get('key_elevation_deg',0))
+        if a is not None:return 'soft-frontal' if a<25 else 'side-light' if a<=110 else 'rim-light'
     if axis=='color':
         if c.get('color_mode')=='achromatic' or c.get('color_relationship')=='achromatic':return 'achromatic'
         if 'color_relationship' in c:
@@ -171,16 +171,15 @@ def _option(brief:dict, author:dict) -> dict:
         elif side=='bottom':y=.5-(1-h)*.25
         anchor=[round(x,10),round(y,10)]
     neg=c.get('negative_space', 'left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced')
-    hierarchy=_with_effect(ids['hierarchy']);priority=c.get('priority',hierarchy['priority']);hierarchy.update(priority=priority,relation=LABELS[priority],weight_targets=visual_weights(priority),weight_scope='design_priority_not_measured_saliency')
+    hierarchy=_with_effect(ids['hierarchy']);priority=c.get('priority',hierarchy['priority']);hierarchy.update(priority=priority,relation=LABELS[priority])
     composition=_with_effect(ids['composition'],aspect_ratio=aspect,framing=frame,anchor=anchor,visible_height=h,
                              primary_box=deepcopy(box),negative_space=neg,no_crop=True,
                              supports=[_with_effect(i) for i in support_ids], geometry=guides(comp_ids,anchor))
-    if 'relations' in author:
-        fit_primary(author['relations'],composition,author.get('constraints',{}))
-        anchor=composition['anchor']
-        if 'negative_space' not in c:
-            composition['negative_space']='left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced'
-        composition['geometry']=guides(comp_ids,anchor)
+    fit_primary(author.get('relations',{}),composition,author.get('constraints',{}))
+    anchor=composition['anchor']
+    if 'negative_space' not in c:
+        composition['negative_space']='left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced'
+    composition['geometry']=guides(comp_ids,anchor)
     space=_with_effect(ids['space']);space.update(depth=c.get('depth',space['depth']),separation='主要阅读区域可辨；前后层关系沿已声明结构组织。')
     camera=_with_effect(ids['camera']);camera.setdefault('height','eye-level');camera.setdefault('pitch_deg',0);camera.setdefault('yaw_deg',0);camera.setdefault('roll_deg',0);camera.setdefault('projection','perspective')
     if 'camera_height' in c:camera['height']=c['camera_height']
@@ -202,7 +201,9 @@ def _option(brief:dict, author:dict) -> dict:
     for k in ('temperature','saturation'):
         if k in c:color[k]=c[k]
     if color['mode']=='achromatic' and 'saturation' not in c:color['saturation']=0
-    color['relation']=COLOR[color['relationship']];color['weight_targets']=color_weights(color['relationship']);color['weight_scope']='design_distribution_not_measured_area';color['accent_scope']='仅分配已声明色彩的视觉权重，不改变实体固有色设定。'
+    color['relation']=COLOR[color['relationship']];color['accent_scope']='仅分配已声明色彩的视觉权重，不改变实体固有色设定。'
+    h_weights,c_weights=role_distributions(author.get('relations',{}),priority,color['relationship'])
+    hierarchy.update(h_weights);color.update(c_weights)
     texture=_with_effect(ids['texture']);texture['detail']=c.get('detail',texture['detail']);texture['relation']='随已有材质和距离分配可辨细节，保护关键轮廓。'
     finish=_with_effect(ids['finish'])
     for k in ('medium','tonal_curve','grain','halation'):
@@ -303,7 +304,7 @@ def validate(plan: Any) -> dict:
         if box_violation(b):add('FRAME_OUT_OF_BOUNDS','composition.primary_box','已有可见框超出画幅。')
         elif not number(h) or not vector(anchor,2) or not equal(b[3],h) or not all(equal(v,w) for v,w in zip(anchor,[b[0]+b[2]/2,b[1]+b[3]/2])):add('GEOMETRY_CONFLICT','composition.primary_box','可见高度、锚点与已有框不一致。')
     if vector(anchor,2) and comp['geometry']!=guides(composition_ids,anchor):add('GEOMETRY_GUIDE_DRIFT','composition.geometry','归一化设计引导与实际选择或锚点不一致。')
-    if b is not None and vector(b,4) and b[2]*b[3]>=1-1e-9 and any(i in composition_ids for i in ('negative-space','count-white')):add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确保留框已占满画面，不存在所选负形留白区域。')
+    if b is not None and vector(b,4) and b[2]*b[3]>=1-1e-9 and any(i in composition_ids for i in ('negative-space','count-white')):add('NEGATIVE_SPACE_CONFLICT','composition.primary_box','明确主区矩形框填满画面；外部留白空间不足，内部负形仍可能存在。','warning')
     if comp['no_crop'] is not True:add('CROP_NOT_ALLOWED','composition.no_crop','设计规划不得裁切或拉伸已提供的画面。')
     if 'centered' in composition_ids and vector(anchor,2) and not equal(anchor[0],.5):add('COMPOSITION_ANCHOR_CONFLICT','composition.anchor','中心构图需要主锚点居中；保留作者锚点须改选相容构图。')
     if 'thirds' in composition_ids and vector(anchor,2) and min(abs(anchor[0]-1/3),abs(anchor[0]-2/3))>.07:add('THIRDS_ALIGNMENT_NOTE','composition.anchor','主锚点未接近理论三分线；可保留明确自由偏位。','warning')
@@ -319,21 +320,21 @@ def validate(plan: Any) -> dict:
     if number(light['key_azimuth_deg']) and number(light['key_elevation_deg']) and light['key_vector']!=light_vector(light['key_azimuth_deg'],light['key_elevation_deg']):add('LIGHT_VECTOR_DRIFT','lighting.key_vector','主光方向向量与角度不一致。')
     if type(light['front_detail_required']) is not bool:add('INVALID_CONSTRAINT','lighting.front_detail_required','正面细节要求须为布尔值。')
     elif light['technique']=='silhouette' and light['front_detail_required']:add('SILHOUETTE_DETAIL_CONFLICT','lighting','明确要求正面表层细节与压暗正面的剪影互斥。')
-    if number(light['key_azimuth_deg']):
-        ab=abs(bearing(light['key_azimuth_deg']))
-        if light['technique']=='silhouette' and (ab<=90 or light['fill'] in ('moderate','high')):add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
-        if light['technique'] in ('rim-light','volume-light') and ab<45:add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
-        if light['technique'] in ('side-light','split-light') and ab<15:add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
-        if light['technique']=='rembrandt' and (ab<15 and number(light['key_elevation_deg']) and abs(light['key_elevation_deg'])<15):
-            add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
-        if light['technique'] in ('soft-frontal','butterfly') and ab>90:add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
+    if number(light['key_azimuth_deg']) and number(light['key_elevation_deg']):
+        ab=light_bearing(light['key_azimuth_deg'],light['key_elevation_deg'])
+        if light['technique']=='silhouette' and ((ab is not None and ab<=90) or light['fill'] in ('moderate','high')):add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
+        if ab is not None:
+            if light['technique']=='rim-light' and ab<45:add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
+            if light['technique'] in ('side-light','split-light') and ab<15:add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
+            if light['technique']=='rembrandt' and ab<15 and abs(light_vector(light['key_azimuth_deg'],light['key_elevation_deg'])[1])<.259:
+                add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
+            if light['technique'] in ('soft-frontal','butterfly') and ab>90:add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
+        elif light['technique'] in ('rim-light','side-light','split-light','rembrandt','butterfly'):
+            add('LIGHT_PATTERN_UNRESOLVED','lighting','垂直光位没有可用水平朝向；结合局部受光面确认技法效果。','warning')
     if light['technique']=='hard-shadow' and light['quality'] in ('soft','diffuse'):
         add('LIGHT_QUALITY_NOTE','lighting','硬光几何与明确柔和光质未必产生清楚影缘；保留作者选择并复核受光效果。','warning')
     if not number(color['saturation']) or not 0<=color['saturation']<=1:add('INVALID_SATURATION','color.saturation','彩度须在0至1之间。')
     elif (color['mode']=='achromatic' or color['relationship']=='achromatic' or color['technique']=='achromatic') and color['saturation']>0:add('ACHROMATIC_COLOR_CONFLICT','color','无色相灰阶和非零彩度互斥。')
-    if isinstance(d['hierarchy']['priority'],str) and d['hierarchy']['priority'] in CHOICES['priority'] and (d['hierarchy']['weight_targets']!=visual_weights(d['hierarchy']['priority']) or d['hierarchy']['weight_scope']!='design_priority_not_measured_saliency'):add('HIERARCHY_WEIGHT_DRIFT','hierarchy.weight_targets','视觉权重必须与设计主次一致，且不是图像测量。')
-    if isinstance(color['relationship'],str) and color['relationship'] in CHOICES['color_relationship'] and (color['weight_targets']!=color_weights(color['relationship']) or color['weight_scope']!='design_distribution_not_measured_area'):add('COLOR_WEIGHT_DRIFT','color.weight_targets','色彩设计权重与配色关系不一致。')
-    # Validate choice fields and author locks that survive export.
     actual={'priority':d['hierarchy']['priority'],'negative_space':comp['negative_space'],'anchor':anchor,'visible_height':h,'primary_box':b,
             'camera_height':camera['height'],'pitch_deg':camera['pitch_deg'],'yaw_deg':camera['yaw_deg'],'roll_deg':camera['roll_deg'],'projection':camera['projection'],'focal_mm':camera.get('focal_mm'),
             'focus':d['focus']['focus'],'key_azimuth_deg':light['key_azimuth_deg'],'key_elevation_deg':light['key_elevation_deg'],'quality':light['quality'],'fill':light['fill'],'contrast_ev':light['contrast_ev'],'front_detail_required':light['front_detail_required'],
@@ -347,6 +348,7 @@ def validate(plan: Any) -> dict:
         if not equal(v,frame_actual.get(k)):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者画幅、景别或视觉目标不可被替换。')
     for k,v in c.items():
         if k not in actual or not equal(v,actual[k]):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者视觉约束不得被默认或替代方案覆盖。')
+    role_context={}
     if 'author_relations' in plan or 'relations' in plan:
         if 'author_relations' not in plan or 'relations' not in plan:
             add('RELATION_PROVENANCE_MISSING','relations','必须保留作者关系与实际协调结果。')
@@ -354,6 +356,7 @@ def validate(plan: Any) -> dict:
             ev,values,rel_issues=inspect(plan['author_relations'])
             issues.extend(rel_issues)
             if not any(x['severity']=='error' for x in rel_issues):
+                role_context=plan['author_relations']
                 for k in ev:
                     if avail.get(k) is not True:add('RELATION_EVIDENCE_CONFLICT','available.'+k,'已声明视觉关系与载体状态不一致。')
                 for k,v in values.items():
@@ -362,6 +365,13 @@ def validate(plan: Any) -> dict:
                     resolved,rel_issues=resolve(plan['author_relations'],d,c,checked=True)
                     issues.extend(rel_issues)
                     if resolved!=plan['relations']:add('RELATION_RESULT_DRIFT','relations','关系协调结果与实际决策或作者关系不一致。')
+    if (isinstance(d['hierarchy']['priority'],str) and d['hierarchy']['priority'] in CHOICES['priority']
+            and isinstance(color['relationship'],str) and color['relationship'] in CHOICES['color_relationship']):
+        h_expected,c_expected=role_distributions(role_context,d['hierarchy']['priority'],color['relationship'])
+        if any(d['hierarchy'].get(k)!=v for k,v in h_expected.items()):
+            add('HIERARCHY_WEIGHT_DRIFT','hierarchy.weight_targets','视觉权重必须与作者同组目标或未绑定设计偏好一致。')
+        if any(color.get(k)!=v for k,v in c_expected.items()):
+            add('COLOR_WEIGHT_DRIFT','color.weight_targets','色彩权重必须与作者画面面积目标或未绑定配色偏好一致。')
     status='invalid' if any(x['severity']=='error' for x in issues) else 'conditional' if any(x['severity']=='conditional' for x in issues) else 'valid'
     return {'status':status,'issues':issues,'image_quality':'not_inspected'}
 

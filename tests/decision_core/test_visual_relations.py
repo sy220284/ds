@@ -217,8 +217,8 @@ class VisualRelations(unittest.TestCase):
     def test_reserved_space_and_light_quality_are_checked_without_overrestriction(self):
         req={'techniques':['negative-space'],'aspect_ratio':'1:1','constraints':{'visible_height':1,'anchor':[.5,.5]},
              'relations':{'regions':[{'id':'P','role':'primary','shape_ratio':1}]}}
-        r=design(req);self.assertEqual(r['status'],'invalid')
-        self.assertIn('NEGATIVE_SPACE_CONFLICT',{x['code'] for x in r['issues']})
+        r=design(req);self.assertEqual(r['status'],'valid')
+        self.assertIn('NEGATIVE_SPACE_CONFLICT',{x['code'] for x in r['options'][0]['validation']['issues']})
         req=full_brief();req['constraints']={'negative_space':'right'}
         r=design(req);self.assertEqual(r['status'],'valid')
         self.assertIn('NEGATIVE_SPACE_DIRECTION_NOTE',{x['code'] for x in r['options'][0]['validation']['issues']})
