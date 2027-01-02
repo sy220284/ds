@@ -46,6 +46,34 @@ class TestPilotReview(unittest.TestCase):
         self.assertTrue(v['within_initial_tolerance'])
         self.assertIsNone(geometry_observation(None,[.2,.2,.4,.6]))
         self.assertFalse(geometry_observation([.2,.2,.4,.6],[.05,.08,.55,.85])['within_initial_tolerance'])
+    def test_width_distortion_cannot_pass_center_and_height_only(self):
+        observation=geometry_observation([.4,.2,.2,.6],[.2,.2,.6,.6])
+        self.assertAlmostEqual(observation['width_error'],.4)
+        self.assertAlmostEqual(observation['iou'],1/3)
+        self.assertFalse(observation['within_initial_tolerance'])
+
+    def test_exact_geometry_has_full_overlap(self):
+        observation=geometry_observation([.2,.2,.4,.6],[.2,.2,.4,.6])
+        self.assertEqual(observation['width_error'],0)
+        self.assertAlmostEqual(observation['iou'],1)
+        self.assertTrue(observation['within_initial_tolerance'])
+
+    def test_extent_matrix_with_equal_height_and_center(self):
+        import random
+        rng=random.Random(20270101)
+        for _ in range(80):
+            width=rng.uniform(.08,.2);error=rng.uniform(.13,.35)
+            height=rng.uniform(.3,.65);center=rng.uniform(.32,.68)
+            target=[center-width/2,.1,width,height];new=width+error
+            altered=[center-new/2,.1,new,height]
+            self.assertFalse(geometry_observation(target,altered)['within_initial_tolerance'])
+            self.assertTrue(geometry_observation(target,target)['within_initial_tolerance'])
+
+    def test_overlap_is_geometry_only(self):
+        self.assertEqual(geometry_observation([0,0,.1,.1],[.5,.5,.1,.1])['iou'],0)
+        self.assertAlmostEqual(geometry_observation([.2,.2,1e-250,1e-250],
+                                                   [.2,.2,1e-250,1e-250])['iou'],1)
+
     def test_missing_judgment_is_not_tie(self):
         result=summarize_judgments({'P1':{'brief_id':'X','category':'portrait','ds_side':'left'}},{})
         self.assertEqual(result['unreviewed'],1)

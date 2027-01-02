@@ -50,13 +50,13 @@
 | lights | 区别 key/fill/rim/ambient/practical 独立光源角色；id、成对 azimuth_deg/elevation_deg、quality、temperature、color_hex、strength、emitter、effects |
 | shadows | 明确实际 light、blocker、receiver 三项来源及接收关系 |
 
-- 区域：`box` 是明确归一化框，`anchor` 为其中心（若只给点则宽度未知）；`shape_ratio` 是可见形体的宽高比，不是人物或产品预设。只调整未锁定的规划，保留真实已有框、作者约束和子区。多个区域可通过 parent 归属；protected 仅表示明确禁止遮挡该细区。框重合风险不是像素遮挡测量。首读主区可以是任何类型视觉形体。
+- 区域：`box` 是明确归一化框，`anchor` 为其中心（若只给点则宽度未知）；`shape_ratio` 是可见形体的宽高比，不是人物或产品预设。只调整未锁定的规划，保留真实已有框、作者约束和子区。多个区域可通过 parent 归属；已知细部框或锚点必须处于每个已知祖先框内，中间层未给框不应掩盖明确矛盾。未锁定的主区规划也考虑这些明确细部点；protected 仅表示明确禁止遮挡该细区。框重合风险不是像素遮挡测量。首读主区可以是任何类型视觉形体。
 - 视觉权重：正相对 weight，仅在同一层级全部明确时做归一化；子区域单独归一化，不稀释整体主次。focus 由作者声明优先，否则按选定焦域技法给出设计目标。
 - color：`hex` 为渲染目标 #RRGGBB，role 为 dominant/support/accent，area 可选。根区域 area 是全画面内互斥色块目标份额；子区是父区域局部份额，两组不重复计算。色相、目标相对亮度与分离提示是设计色推导，不是图片实测。
 - surface：reflectance（matte/glossy/mirror/mixed）、transmission（opaque/translucent/transparent）、texture 布尔值、normal（相机坐标右、上、向镜头的非零方向向量）、roughness/transmission_factor 可选 0–1。法线归一化只用于已明确的几何关系。
 - light effects：每个条目 `region` + `kind`（diffuse/specular/transmission/rim），可选 direct 布尔、coverage（接收区内目标覆盖份额0–1）、strength（局部非负相对设计强度）。source strength 与局部 strength 分开、无实测光功率含义。缺少方向允许保留角色，但不会推测定向物理光。只有给出定向光、真实法线与 direct=true 时，才计算几何入射余弦与理想镜面朝向；间接光不套用直射余弦。显式不透光与透射矛盾；镜面或软硬影缘的合理创作偏差提示而不强制限制。
 - shadows：由明确源向量与给定接收面法线形成平面切向提示，未知平面或无方向则不宣称投影角度、像素或影长。
-- 链路：独立同类动线可以共存；用 technique 绑定具体角色，points 可直接给出归一化路点。实际已有框、已保护细部、局部色块和图底关系共同复核。能够直接从声明关系确认的载体（弧线、框架、层次、材质等）与原 available 合并；如果作者明确否定，返回矛盾而不是覆盖。
+- 链路：独立同类动线可以共存；用 technique 绑定具体角色，points 可直接给出归一化路点；明确引导路线不能所有路点重合。实际已有框、已保护细部、局部色块和图底关系共同复核。能够直接从声明关系确认的载体（弧线、框架、层次、材质等）与原 available 合并；如果作者明确否定，返回矛盾而不是覆盖。
 
 输出保留 `author_relations` 与 `relations`，后者集中提供 geometry（框来源、边距、形状比例）、regions/layers、read_order、attention_weights/detail_weights、focus_targets、palette/color_areas/detail_color_areas、links、lights、按区域 illumination 与 shadows。validate 独立重验作者关系、明确视觉锁、载体及所有导出推导，不相信旧 validation 字段。模板仍只明确选用，关系改动不继承历史评分。
 
